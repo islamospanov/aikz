@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +30,9 @@ const (
 
 	// PasswordResetTTL — сколько действует ссылка из письма о сбросе пароля.
 	PasswordResetTTL = time.Hour
+
+	// EmailVerificationTTL — сколько действует ссылка для подтверждения почты.
+	EmailVerificationTTL = 24 * time.Hour
 )
 
 type Store struct{ db *pgxpool.Pool }
@@ -50,14 +54,24 @@ func notFound(err error) error {
 // ---------- пользователи и сессии ----------
 
 type User struct {
-	ID           int64  `json:"id"`
-	Email        string `json:"email"`
-	Name         string `json:"name"`
-	Role         string `json:"role"`
-	PasswordHash string `json:"-"`
+	ID            int64  `json:"id"`
+	Email         string `json:"email"`
+	Name          string `json:"name"`
+	Role          string `json:"role"`
+	EmailVerified bool   `json:"emailVerified"`
+	PasswordHash  string `json:"-"`
 }
 
 func (u *User) Admin() bool { return u != nil && u.Role == "admin" }
+
+// userCols — поля пользователя в порядке scanUser; u — псевдоним таблицы users.
+const userCols = `u.id, u.email, u.name, u.role, u.email_verified_at IS NOT NULL`
+
+func scanUser(row pgx.Row, extra ...any) (*User, error) {
+	u := &User{}
+	err := row.Scan(append([]any{&u.ID, &u.Email, &u.Name, &u.Role, &u.EmailVerified}, extra...)...)
+	return u, notFound(err)
+}
 
 func (s *Store) CreateUser(ctx context.Context, email, name, hash string) (*User, error) {
 	u := &User{Email: email, Name: name, Role: "user"}
@@ -70,17 +84,35 @@ func (s *Store) CreateUser(ctx context.Context, email, name, hash string) (*User
 }
 
 // EnsureAdmin заводит администратора из окружения или обновляет ему пароль и роль.
+// Почту администратора, заданную в окружении, считаем подтверждённой.
 func (s *Store) EnsureAdmin(ctx context.Context, email, hash string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO users (email, name, password_hash, role) VALUES ($1, 'Администратор', $2, 'admin')
-		ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = 'admin'`, email, hash)
+	_, err := s.db.Exec(ctx, `INSERT INTO users (email, name, password_hash, role, email_verified_at)
+		VALUES ($1, 'Администратор', $2, 'admin', now())
+		ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = 'admin',
+			email_verified_at = COALESCE(users.email_verified_at, now())`, email, hash)
 	return err
 }
 
+// UserByEmail возвращает пользователя вместе с хешем пароля. Для неизвестной
+// почты — ErrNotFound и пустой, но не nil пользователь: вход проверяет хеш и тогда.
 func (s *Store) UserByEmail(ctx context.Context, email string) (*User, error) {
-	u := &User{}
-	err := s.db.QueryRow(ctx, `SELECT id, email, name, role, password_hash FROM users WHERE email = $1`, email).
-		Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.PasswordHash)
-	return u, notFound(err)
+	var hash string
+	u, err := scanUser(s.db.QueryRow(ctx, `SELECT `+userCols+`, u.password_hash FROM users u WHERE u.email = $1`, email), &hash)
+	u.PasswordHash = hash
+	return u, err
+}
+
+func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
+	return scanUser(s.db.QueryRow(ctx, `SELECT `+userCols+` FROM users u WHERE u.id = $1`, id))
+}
+
+// AdminEmails — адреса администраторов для уведомлений о модерации.
+func (s *Store) AdminEmails(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT email FROM users WHERE role = 'admin' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func (s *Store) CreateSession(ctx context.Context, userID int64) (string, time.Time, error) {
@@ -92,11 +124,8 @@ func (s *Store) CreateSession(ctx context.Context, userID int64) (string, time.T
 }
 
 func (s *Store) UserBySession(ctx context.Context, token string) (*User, error) {
-	u := &User{}
-	err := s.db.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > now()`, auth.TokenHash(token)).
-		Scan(&u.ID, &u.Email, &u.Name, &u.Role)
-	return u, notFound(err)
+	return scanUser(s.db.QueryRow(ctx, `SELECT `+userCols+` FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > now()`, auth.TokenHash(token)))
 }
 
 func (s *Store) DeleteSession(ctx context.Context, token string) error {
@@ -104,37 +133,66 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
-// PurgeSessions удаляет истёкшие сессии и ссылки сброса пароля.
+// PurgeSessions удаляет истёкшие сессии и одноразовые ссылки из писем.
 func (s *Store) PurgeSessions(ctx context.Context) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= now()`)
-	if err != nil {
-		return err
+	for _, table := range []string{"sessions", "password_resets", "email_verifications"} {
+		if _, err := s.db.Exec(ctx, `DELETE FROM `+table+` WHERE expires_at <= now()`); err != nil {
+			return err
+		}
 	}
-	_, err = s.db.Exec(ctx, `DELETE FROM password_resets WHERE expires_at <= now()`)
-	return err
+	return nil
+}
+
+// newOneTimeToken выдаёт токен для ссылки из письма и удаляет прежние токены
+// пользователя в той же таблице: действует только последняя ссылка.
+func (s *Store) newOneTimeToken(ctx context.Context, table string, userID int64, ttl time.Duration) (string, error) {
+	token := auth.NewToken()
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE user_id = $1`, userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO `+table+` (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`,
+			auth.TokenHash(token), userID, time.Now().Add(ttl))
+		return err
+	})
+	return token, err
+}
+
+// CreateEmailVerification выдаёт токен для ссылки подтверждения почты.
+func (s *Store) CreateEmailVerification(ctx context.Context, userID int64) (string, error) {
+	return s.newOneTimeToken(ctx, "email_verifications", userID, EmailVerificationTTL)
+}
+
+// VerifyEmail гасит токен и отмечает почту подтверждённой.
+// Неизвестный, использованный или истёкший токен — ErrNotFound.
+func (s *Store) VerifyEmail(ctx context.Context, token string) (*User, error) {
+	var u *User
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var userID int64
+		err := tx.QueryRow(ctx, `DELETE FROM email_verifications WHERE token_hash = $1 AND expires_at > now() RETURNING user_id`,
+			auth.TokenHash(token)).Scan(&userID)
+		if err != nil {
+			return notFound(err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM email_verifications WHERE user_id = $1`, userID); err != nil {
+			return err
+		}
+		u, err = scanUser(tx.QueryRow(ctx, `UPDATE users u SET email_verified_at = COALESCE(email_verified_at, now())
+			WHERE id = $1 RETURNING `+userCols, userID))
+		return err
+	})
+	return u, err
 }
 
 // CreatePasswordReset выдаёт токен для ссылки сброса пароля. Действует только
 // последняя ссылка: прежние токены пользователя удаляются.
 func (s *Store) CreatePasswordReset(ctx context.Context, userID int64) (string, error) {
-	token := auth.NewToken()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `DELETE FROM password_resets WHERE user_id = $1`, userID); err != nil {
-		return "", err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`,
-		auth.TokenHash(token), userID, time.Now().Add(PasswordResetTTL)); err != nil {
-		return "", err
-	}
-	return token, tx.Commit(ctx)
+	return s.newOneTimeToken(ctx, "password_resets", userID, PasswordResetTTL)
 }
 
 // ResetPassword гасит токен и ставит новый пароль. Все сессии пользователя
 // закрываются: если пароль сбрасывают из-за взлома, чужой вход не переживёт сброс.
+// Ссылка пришла на почту, поэтому почта заодно считается подтверждённой.
 // Неизвестный, использованный или истёкший токен — ErrNotFound.
 func (s *Store) ResetPassword(ctx context.Context, token, hash string) (*User, error) {
 	tx, err := s.db.Begin(ctx)
@@ -143,14 +201,14 @@ func (s *Store) ResetPassword(ctx context.Context, token, hash string) (*User, e
 	}
 	defer tx.Rollback(ctx)
 	// DELETE … RETURNING гасит токен атомарно: две вкладки с одной ссылкой не сбросят пароль дважды.
-	u := &User{}
+	var userID int64
 	err = tx.QueryRow(ctx, `DELETE FROM password_resets WHERE token_hash = $1 AND expires_at > now() RETURNING user_id`,
-		auth.TokenHash(token)).Scan(&u.ID)
+		auth.TokenHash(token)).Scan(&userID)
 	if err != nil {
 		return nil, notFound(err)
 	}
-	err = tx.QueryRow(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING email, name, role`, u.ID, hash).
-		Scan(&u.Email, &u.Name, &u.Role)
+	u, err := scanUser(tx.QueryRow(ctx, `UPDATE users u SET password_hash = $2, email_verified_at = COALESCE(email_verified_at, now())
+		WHERE id = $1 RETURNING `+userCols, userID, hash))
 	if err != nil {
 		return nil, err
 	}
@@ -181,19 +239,24 @@ func (s *Store) Categories(ctx context.Context) ([]Category, error) {
 // ---------- компании ----------
 
 type Company struct {
-	ID          int64     `json:"id"`
-	Slug        string    `json:"slug"`
-	Name        string    `json:"name"`
-	Tagline     string    `json:"tagline"`
-	Description string    `json:"description"`
-	City        string    `json:"city"`
-	Website     string    `json:"website"`
-	Email       string    `json:"email"`
-	Phone       string    `json:"phone"`
-	Telegram    string    `json:"telegram"`
-	FoundedYear *int      `json:"foundedYear"`
-	Status      string    `json:"status"`
-	OwnerID     *int64    `json:"-"`
+	ID          int64  `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Tagline     string `json:"tagline"`
+	Description string `json:"description"`
+	City        string `json:"city"`
+	Website     string `json:"website"`
+	Email       string `json:"email"`
+	Phone       string `json:"phone"`
+	Telegram    string `json:"telegram"`
+	FoundedYear *int   `json:"foundedYear"`
+	Status      string `json:"status"`
+	// ModerationNote — причина отказа от модератора. Видна только тем, кому видна
+	// неопубликованная карточка: при публикации стирается.
+	ModerationNote string `json:"moderationNote"`
+	OwnerID        *int64 `json:"-"`
+	// DraftStatus — есть ли правка на проверке; заполняется только для кабинета.
+	DraftStatus string    `json:"draftStatus,omitempty"`
 	Claimed     bool      `json:"claimed"` // у карточки есть представитель
 	Categories  []string  `json:"categories"`
 	Rating      float64   `json:"rating"`
@@ -242,7 +305,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 		add(`c.owner_id = ?`, f.OwnerID)
 	}
 	q := `SELECT c.id, c.slug, c.name, c.tagline, c.description, c.city, c.website, c.email, c.phone, c.telegram,
-			c.founded_year, c.status, c.owner_id, c.created_at,
+			c.founded_year, c.status, c.moderation_note, c.owner_id, c.created_at,
 			ARRAY(SELECT category_slug FROM company_categories x WHERE x.company_id = c.id ORDER BY 1),
 			COALESCE((SELECT avg(rating)::float8 FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden), 0) AS rating,
 			(SELECT count(*) FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden) AS reviews
@@ -260,7 +323,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	for rows.Next() {
 		var c Company
 		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Tagline, &c.Description, &c.City, &c.Website, &c.Email, &c.Phone,
-			&c.Telegram, &c.FoundedYear, &c.Status, &c.OwnerID, &c.CreatedAt, &c.Categories, &c.Rating, &c.Reviews); err != nil {
+			&c.Telegram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.Categories, &c.Rating, &c.Reviews); err != nil {
 			return nil, err
 		}
 		c.Claimed = c.OwnerID != nil
@@ -296,54 +359,195 @@ func (s *Store) Cities(ctx context.Context) ([]string, error) {
 // SaveCompany создаёт компанию (ID == 0) или обновляет её поля и категории.
 // Статус и владельца при обновлении не трогает. Slug подбирает при создании.
 func (s *Store) SaveCompany(ctx context.Context, c *Company) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return saveCompany(ctx, tx, c) })
+}
+
+func saveCompany(ctx context.Context, tx pgx.Tx, c *Company) error {
+	if c.ID == 0 {
+		base := Slugify(c.Name)
+		c.Slug = base
+		for n := 2; ; n++ {
+			var taken bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM companies WHERE slug = $1)`, c.Slug).Scan(&taken); err != nil {
+				return err
+			}
+			if !taken {
+				break
+			}
+			c.Slug = fmt.Sprintf("%s-%d", base, n)
+		}
+		err := tx.QueryRow(ctx, `INSERT INTO companies (slug, name, tagline, description, city, website, email, phone,
+				telegram, founded_year, status, owner_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, created_at`,
+			c.Slug, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.FoundedYear,
+			c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt)
+		if err != nil {
+			return err
+		}
+	} else {
+		tag, err := tx.Exec(ctx, `UPDATE companies SET name = $2, tagline = $3, description = $4, city = $5, website = $6,
+				email = $7, phone = $8, telegram = $9, founded_year = $10, updated_at = now() WHERE id = $1`,
+			c.ID, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.FoundedYear)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM company_categories WHERE company_id = $1`, c.ID); err != nil {
+			return err
+		}
+	}
+	for _, slug := range c.Categories {
+		if _, err := tx.Exec(ctx, `INSERT INTO company_categories (company_id, category_slug) VALUES ($1, $2)
+			ON CONFLICT DO NOTHING`, c.ID, slug); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---------- правки опубликованных карточек ----------
+
+// CompanyFields — то, что представитель может поменять в карточке.
+type CompanyFields struct {
+	Name        string   `json:"name"`
+	Tagline     string   `json:"tagline"`
+	Description string   `json:"description"`
+	City        string   `json:"city"`
+	Website     string   `json:"website"`
+	Email       string   `json:"email"`
+	Phone       string   `json:"phone"`
+	Telegram    string   `json:"telegram"`
+	FoundedYear *int     `json:"foundedYear"`
+	Categories  []string `json:"categories"`
+}
+
+func (c *Company) Fields() CompanyFields {
+	return CompanyFields{c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram,
+		c.FoundedYear, slices.Clone(c.Categories)}
+}
+
+func (f CompanyFields) applyTo(c *Company) {
+	c.Name, c.Tagline, c.Description, c.City = f.Name, f.Tagline, f.Description, f.City
+	c.Website, c.Email, c.Phone, c.Telegram = f.Website, f.Email, f.Phone, f.Telegram
+	c.FoundedYear, c.Categories = f.FoundedYear, slices.Clone(f.Categories)
+}
+
+// Equal сравнивает поля; порядок категорий не важен.
+func (f CompanyFields) Equal(o CompanyFields) bool {
+	a, b := slices.Clone(f.Categories), slices.Clone(o.Categories)
+	slices.Sort(a)
+	slices.Sort(b)
+	sameYear := (f.FoundedYear == nil) == (o.FoundedYear == nil) && (f.FoundedYear == nil || *f.FoundedYear == *o.FoundedYear)
+	return sameYear && slices.Equal(a, b) && f.Name == o.Name && f.Tagline == o.Tagline && f.Description == o.Description &&
+		f.City == o.City && f.Website == o.Website && f.Email == o.Email && f.Phone == o.Phone && f.Telegram == o.Telegram
+}
+
+// Draft — правка карточки на проверке (pending) или отклонённая (rejected).
+type Draft struct {
+	Fields CompanyFields `json:"fields"`
+	Status string        `json:"status"`
+	Note   string        `json:"note"` // причина последнего отказа
+	At     time.Time     `json:"at"`
+}
+
+// Draft — правка карточки; ErrNotFound, если правки нет.
+func (s *Store) Draft(ctx context.Context, companyID int64) (*Draft, error) {
+	d := &Draft{}
+	err := s.db.QueryRow(ctx, `SELECT draft, draft_status, draft_note, draft_at FROM companies WHERE id = $1 AND draft IS NOT NULL`,
+		companyID).Scan(&d.Fields, &d.Status, &d.Note, &d.At)
+	return d, notFound(err)
+}
+
+// SubmitDraft кладёт правку на проверку. Прежнюю причину отказа оставляет для модератора.
+func (s *Store) SubmitDraft(ctx context.Context, companyID int64, f CompanyFields) error {
+	tag, err := s.db.Exec(ctx, `UPDATE companies SET draft = $2, draft_status = 'pending', draft_at = now() WHERE id = $1`,
+		companyID, f)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (s *Store) DiscardDraft(ctx context.Context, companyID int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE companies SET draft = NULL, draft_status = NULL, draft_note = '', draft_at = NULL
+		WHERE id = $1`, companyID)
+	return err
+}
+
+// ErrStale — правку успели изменить, пока модератор её смотрел.
+var ErrStale = errors.New("правка изменилась")
+
+// ResolveDraft одобряет или отклоняет правку, поданную в момент at. Одобрение
+// переносит её в карточку; отказ оставляет правку представителю вместе с причиной.
+func (s *Store) ResolveDraft(ctx context.Context, companyID int64, at time.Time, approve bool, note string) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if c.ID == 0 {
-			base := Slugify(c.Name)
-			c.Slug = base
-			for n := 2; ; n++ {
-				var taken bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM companies WHERE slug = $1)`, c.Slug).Scan(&taken); err != nil {
-					return err
-				}
-				if !taken {
-					break
-				}
-				c.Slug = fmt.Sprintf("%s-%d", base, n)
-			}
-			err := tx.QueryRow(ctx, `INSERT INTO companies (slug, name, tagline, description, city, website, email, phone,
-					telegram, founded_year, status, owner_id)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, created_at`,
-				c.Slug, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.FoundedYear,
-				c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt)
-			if err != nil {
-				return err
-			}
-		} else {
-			tag, err := tx.Exec(ctx, `UPDATE companies SET name = $2, tagline = $3, description = $4, city = $5, website = $6,
-					email = $7, phone = $8, telegram = $9, founded_year = $10, updated_at = now() WHERE id = $1`,
-				c.ID, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.FoundedYear)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return ErrNotFound
-			}
-			if _, err := tx.Exec(ctx, `DELETE FROM company_categories WHERE company_id = $1`, c.ID); err != nil {
-				return err
-			}
+		var f CompanyFields
+		var draftAt time.Time
+		err := tx.QueryRow(ctx, `SELECT draft, draft_at FROM companies WHERE id = $1 AND draft_status = 'pending' FOR UPDATE`,
+			companyID).Scan(&f, &draftAt)
+		if err != nil {
+			return notFound(err)
 		}
-		for _, slug := range c.Categories {
-			if _, err := tx.Exec(ctx, `INSERT INTO company_categories (company_id, category_slug) VALUES ($1, $2)
-				ON CONFLICT DO NOTHING`, c.ID, slug); err != nil {
-				return err
-			}
+		if !draftAt.Equal(at) {
+			return ErrStale
 		}
-		return nil
+		if !approve {
+			_, err := tx.Exec(ctx, `UPDATE companies SET draft_status = 'rejected', draft_note = $2 WHERE id = $1`, companyID, note)
+			return err
+		}
+		c := &Company{ID: companyID}
+		f.applyTo(c)
+		if err := saveCompany(ctx, tx, c); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE companies SET draft = NULL, draft_status = NULL, draft_note = '', draft_at = NULL
+			WHERE id = $1`, companyID)
+		return err
 	})
 }
 
-func (s *Store) SetCompanyStatus(ctx context.Context, id int64, status string) error {
-	tag, err := s.db.Exec(ctx, `UPDATE companies SET status = $2, updated_at = now() WHERE id = $1`, id, status)
+// DraftReview — правка в очереди модерации рядом с текущей версией карточки.
+type DraftReview struct {
+	Company Company `json:"company"`
+	Draft   Draft   `json:"draft"`
+}
+
+func (s *Store) PendingDrafts(ctx context.Context) ([]DraftReview, error) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM companies WHERE draft_status = 'pending' ORDER BY draft_at`)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, err
+	}
+	out := []DraftReview{}
+	for _, id := range ids {
+		c, err := s.Company(ctx, CompanyFilter{ID: id})
+		if err != nil {
+			return nil, err
+		}
+		d, err := s.Draft(ctx, id)
+		if errors.Is(err, ErrNotFound) { // правку успели убрать
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, DraftReview{Company: *c, Draft: *d})
+	}
+	return out, nil
+}
+
+// SetCompanyStatus меняет статус карточки. Публикация стирает причину отказа,
+// отказ записывает note; возврат на модерацию оставляет прежнюю причину,
+// чтобы модератор видел, что просил поправить.
+func (s *Store) SetCompanyStatus(ctx context.Context, id int64, status, note string) error {
+	tag, err := s.db.Exec(ctx, `UPDATE companies SET status = $2, updated_at = now(),
+		moderation_note = CASE $2 WHEN 'published' THEN '' WHEN 'rejected' THEN $3 ELSE moderation_note END
+		WHERE id = $1`, id, status, note)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}

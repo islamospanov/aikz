@@ -6,6 +6,7 @@ export interface User {
   email: string;
   name: string;
   role: "user" | "admin";
+  emailVerified: boolean;
 }
 
 export interface Category {
@@ -26,10 +27,28 @@ export interface Company {
   telegram: string;
   foundedYear: number | null;
   status: "pending" | "published" | "rejected";
+  /** Причина отказа от модератора; видна только представителю и админу. */
+  moderationNote: string;
+  /** Есть ли правка на проверке; приходит только в кабинете. */
+  draftStatus?: Draft["status"];
   claimed: boolean;
   categories: string[];
   rating: number;
   reviews: number;
+}
+
+/** Поля карточки, которые меняет представитель. */
+export type CompanyFields = Pick<
+  Company,
+  "name" | "tagline" | "description" | "city" | "website" | "email" | "phone" | "telegram" | "foundedYear" | "categories"
+>;
+
+/** Правка опубликованной карточки: на проверке или отклонена с причиной. */
+export interface Draft {
+  fields: CompanyFields;
+  status: "pending" | "rejected";
+  note: string;
+  at: string;
 }
 
 export interface Review {

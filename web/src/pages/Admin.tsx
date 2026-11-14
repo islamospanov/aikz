@@ -1,13 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { api, type Claim, type Company, type Review, type ServiceRequest, type Source, useAct, useMe } from "../api";
+import {
+  api,
+  type Category,
+  type Claim,
+  type Company,
+  type CompanyFields,
+  type Draft,
+  formatDate,
+  type Review,
+  type ServiceRequest,
+  type Source,
+  useAct,
+  useCatalog,
+  useMe,
+} from "../api";
 import { Failure, Field, Loading, Stars, StatusBadge } from "../ui";
 import { loginLink } from "./Auth";
 import { RequestList } from "./Cabinet";
 
 interface Overview {
   companies: Company[];
+  drafts: { company: Company; draft: Draft }[];
   claims: Claim[];
   requests: ServiceRequest[];
   reviews: Review[];
@@ -16,6 +31,7 @@ interface Overview {
 
 export function Admin() {
   const me = useMe();
+  const categories = useCatalog().data?.categories;
   const admin = me.data?.role === "admin";
   const overview = useQuery({ queryKey: ["admin"], queryFn: () => api<Overview>("GET", "/admin/overview"), enabled: admin });
   const act = useAct();
@@ -26,10 +42,10 @@ export function Admin() {
   if (!admin) return <Failure error={new Error("Раздел только для администратора")} />;
   if (overview.isPending) return <Loading />;
   if (overview.isError) return <Failure error={overview.error} />;
-  const { companies, claims, requests, reviews, sources } = overview.data;
+  const { companies, drafts, claims, requests, reviews, sources } = overview.data;
   const pending = companies.filter((c) => c.status === "pending");
-  const setStatus = (c: Company, status: Company["status"]) =>
-    act.run(() => api("POST", `/admin/companies/${c.id}/status`, { status }));
+  const setStatus = (c: Company, status: Company["status"], note = "") =>
+    act.run(() => api("POST", `/admin/companies/${c.id}/status`, { status, note }));
 
   return (
     <div className="wrap page admin">
@@ -55,14 +71,33 @@ export function Admin() {
             </div>
             <p>{c.tagline}</p>
             <p className="muted">{[c.website, c.email, c.phone, c.telegram && "@" + c.telegram].filter(Boolean).join(" · ")}</p>
-            <div className="row">
-              <button className="btn btn-small" disabled={act.busy} onClick={() => setStatus(c, "published")}>
-                Опубликовать
-              </button>
-              <button className="btn btn-ghost btn-small" disabled={act.busy} onClick={() => setStatus(c, "rejected")}>
-                Отклонить
-              </button>
+            {c.moderationNote && <p className="muted">Повторная подача. Прошлая причина отказа: {c.moderationNote}</p>}
+            <Decision busy={act.busy} onDecide={(status, note) => setStatus(c, status, note)} />
+          </div>
+        ))}
+      </div>
+
+      <h2 className="section-title">
+        Изменения в карточках<span className="count">{drafts.length}</span>
+      </h2>
+      {drafts.length === 0 && <p className="muted">Правок на проверке нет.</p>}
+      <div className="stack">
+        {drafts.map(({ company: c, draft: d }) => (
+          <div className="card" key={c.id}>
+            <div className="row between">
+              <Link to={`/companies/${c.slug}`}>
+                <b>{c.name}</b>
+              </Link>
+              <span className="muted">{formatDate(d.at)}</span>
             </div>
+            {d.note && <p className="muted">Повторная подача. Прошлая причина отказа: {d.note}</p>}
+            <DraftDiff before={c} after={d.fields} categories={categories} />
+            <Decision
+              busy={act.busy}
+              onDecide={(status, note) =>
+                act.run(() => api("POST", `/admin/companies/${c.id}/draft`, { approve: status === "published", at: d.at, note }))
+              }
+            />
           </div>
         ))}
       </div>
@@ -212,6 +247,86 @@ export function Admin() {
         </button>
         {note && <span className="success">{note}</span>}
       </p>
+    </div>
+  );
+}
+
+const fieldLabels: [keyof CompanyFields, string][] = [
+  ["name", "Название"],
+  ["tagline", "Коротко о компании"],
+  ["categories", "Услуги"],
+  ["description", "Описание"],
+  ["city", "Город"],
+  ["foundedYear", "Год основания"],
+  ["website", "Сайт"],
+  ["email", "Почта для заявок"],
+  ["phone", "Телефон"],
+  ["telegram", "Telegram"],
+];
+
+/** Только изменённые поля: было → стало. */
+function DraftDiff({ before, after, categories }: { before: CompanyFields; after: CompanyFields; categories?: Category[] }) {
+  const show = (key: keyof CompanyFields, f: CompanyFields) => {
+    if (key === "categories") {
+      return [...f.categories]
+        .sort()
+        .map((s) => categories?.find((c) => c.slug === s)?.name ?? s)
+        .join(", ");
+    }
+    return String(f[key] ?? "");
+  };
+  const changed = fieldLabels.filter(([key]) => show(key, before) !== show(key, after));
+  if (changed.length === 0) return <p className="muted">Поля совпадают с текущей версией.</p>;
+  return (
+    <dl className="diff">
+      {changed.map(([key, label]) => (
+        <div key={key}>
+          <dt>{label}</dt>
+          <dd>
+            <del className="pre">{show(key, before) || "—"}</del>
+            <ins className="pre">{show(key, after) || "—"}</ins>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Решение по карточке в очереди: публикация сразу, отказ — с причиной для представителя. */
+function Decision({ busy, onDecide }: { busy: boolean; onDecide: (status: Company["status"], note?: string) => void }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [note, setNote] = useState("");
+  if (rejecting) {
+    return (
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onDecide("rejected", note);
+        }}
+      >
+        <Field label="Причина отказа" hint="Придёт представителю на почту и будет видна на карточке">
+          <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
+        </Field>
+        <div className="row">
+          <button className="btn btn-small" disabled={busy}>
+            Отклонить
+          </button>
+          <button type="button" className="link" onClick={() => setRejecting(false)}>
+            Отмена
+          </button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className="row">
+      <button className="btn btn-small" disabled={busy} onClick={() => onDecide("published")}>
+        Опубликовать
+      </button>
+      <button className="btn btn-ghost btn-small" disabled={busy} onClick={() => setRejecting(true)}>
+        Отклонить…
+      </button>
     </div>
   );
 }

@@ -1,6 +1,6 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { api, useAct, useMe } from "../api";
+import { api, type User, useAct, useMe } from "../api";
 import { Field } from "../ui";
 
 /** Куда вернуть после входа. Только свои адреса: чужой сайт в next не пройдёт. */
@@ -123,15 +123,81 @@ export function Forgot() {
   );
 }
 
-/** Новый пароль по ссылке из письма: /reset#токен. */
-export function Reset() {
-  const navigate = useNavigate();
-  const act = useAct();
-  // Токен читаем один раз и убираем из адресной строки, чтобы он не остался в истории.
+/** Токен из адреса вида /путь#токен: читаем один раз и убираем, чтобы он не остался в истории. */
+function useHashToken() {
   const [token] = useState(() => window.location.hash.slice(1));
   useEffect(() => {
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
   }, []);
+  return token;
+}
+
+/** Напоминание подтвердить почту с кнопкой повторной отправки письма. */
+export function VerifyNotice({ me }: { me: User }) {
+  const act = useAct();
+  const [sent, setSent] = useState(false);
+  return (
+    <p className="notice" role="status">
+      Подтвердите почту {me.email}: мы отправили ссылку в письме. Без этого нельзя добавить компанию, получить доступ к
+      карточке и оставить отзыв.{" "}
+      {sent ? (
+        <span className="success">Письмо отправлено. Не пришло — проверьте папку «Спам».</span>
+      ) : (
+        <button
+          className="link"
+          disabled={act.busy}
+          onClick={async () => setSent(await act.run(() => api("POST", "/auth/verify/resend")))}
+        >
+          Отправить письмо ещё раз
+        </button>
+      )}
+      {act.error && <span className="error"> {act.error}</span>}
+    </p>
+  );
+}
+
+/** Подтверждение почты по ссылке из письма: /verify#токен. */
+export function Verify() {
+  const { data: me } = useMe();
+  const act = useAct();
+  const token = useHashToken();
+  const [done, setDone] = useState(false);
+  // Ссылка одноразовая: второй запрос (StrictMode вызывает эффект дважды) вернул бы ошибку.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!token || sent.current) return;
+    sent.current = true;
+    act.run(() => api("POST", "/auth/verify", { token })).then(setDone);
+  }, [token]);
+
+  return (
+    <div className="wrap tiny page">
+      <h1>Подтверждение почты</h1>
+      {!token ? (
+        <p>Откройте ссылку из письма целиком.</p>
+      ) : done ? (
+        <p className="success" role="status">
+          Почта подтверждена. <Link to="/">Перейти в каталог</Link> или <Link to="/add">добавить компанию</Link>.
+        </p>
+      ) : act.error ? (
+        <>
+          <p className="error" role="alert">
+            {act.error}
+          </p>
+          {me && !me.emailVerified && <VerifyNotice me={me} />}
+        </>
+      ) : (
+        <p className="muted">Проверяем ссылку…</p>
+      )}
+    </div>
+  );
+}
+
+/** Новый пароль по ссылке из письма: /reset#токен. */
+export function Reset() {
+  const navigate = useNavigate();
+  const act = useAct();
+  const token = useHashToken();
   const [password, setPassword] = useState("");
 
   if (!token) {

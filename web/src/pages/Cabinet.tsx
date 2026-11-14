@@ -64,9 +64,14 @@ export function Cabinet() {
                   <b>{c.name}</b>
                 </Link>{" "}
                 <StatusBadge status={c.status} />
+                {c.draftStatus === "pending" && <span className="badge badge-pending">Изменения на проверке</span>}
+                {c.draftStatus === "rejected" && <span className="badge badge-rejected">Изменения отклонены</span>}
                 <div>
                   <Rating company={c} />
                 </div>
+                {c.status === "rejected" && c.moderationNote && (
+                  <p className="muted">Причина отказа: {c.moderationNote}</p>
+                )}
               </div>
               <Link className="btn btn-ghost btn-small" to={`/companies/${c.slug}/edit`}>
                 Редактировать

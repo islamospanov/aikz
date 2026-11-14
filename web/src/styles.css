@@ -350,6 +350,36 @@ input[type="checkbox"] {
   border-radius: var(--radius);
   padding: 12px 16px;
 }
+/* Правка карточки в админке: было → стало. */
+.diff {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.diff dt {
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.diff dd {
+  margin: 2px 0 0;
+  display: grid;
+  gap: 4px;
+}
+.diff del,
+.diff ins {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.diff del {
+  background: var(--warn-soft);
+  color: var(--muted);
+}
+.diff ins {
+  background: var(--ok-soft);
+  text-decoration: none;
+}
 .empty {
   text-align: center;
   padding: 48px 20px;

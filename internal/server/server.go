@@ -58,6 +58,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 const (
 	anyone = iota
 	signedIn
+	verified // вошёл и подтвердил почту
 	adminOnly
 )
 
@@ -70,22 +71,25 @@ func (s *Server) routes() {
 	h("POST /api/auth/logout", anyone, s.logout)
 	h("POST /api/auth/forgot", anyone, s.forgotPassword)
 	h("POST /api/auth/reset", anyone, s.resetPassword)
+	h("POST /api/auth/verify", anyone, s.verifyEmail)
+	h("POST /api/auth/verify/resend", signedIn, s.resendVerification)
 	h("GET /api/me", anyone, func(r *http.Request, u *store.User) (any, error) { return u, nil })
 
 	h("GET /api/catalog", anyone, s.catalog)
 	h("GET /api/companies", anyone, s.listCompanies)
 	h("GET /api/companies/{slug}", anyone, s.getCompany)
-	h("POST /api/companies", signedIn, s.createCompany)
+	h("POST /api/companies", verified, s.createCompany)
 	h("PUT /api/companies/{id}", signedIn, s.updateCompany)
-	h("POST /api/companies/{id}/claim", signedIn, s.claimCompany)
+	h("POST /api/companies/{id}/claim", verified, s.claimCompany)
 	h("POST /api/companies/{id}/requests", anyone, s.createRequest)
-	h("POST /api/companies/{id}/reviews", signedIn, s.createReview)
+	h("POST /api/companies/{id}/reviews", verified, s.createReview)
 	h("POST /api/reviews/{id}/reply", signedIn, s.replyReview)
 	h("GET /api/my", signedIn, s.cabinet)
 	h("GET /api/news", anyone, s.listNews)
 
 	h("GET /api/admin/overview", adminOnly, s.adminOverview)
 	h("POST /api/admin/companies/{id}/status", adminOnly, s.adminCompanyStatus)
+	h("POST /api/admin/companies/{id}/draft", adminOnly, s.adminResolveDraft)
 	h("DELETE /api/admin/companies/{id}", adminOnly, s.adminDeleteCompany)
 	h("POST /api/admin/claims/{id}", adminOnly, s.adminResolveClaim)
 	h("POST /api/admin/reviews/{id}/hidden", adminOnly, s.adminHideReview)
@@ -141,6 +145,10 @@ func (s *Server) handle(pattern string, access int, fn handler) {
 		}
 		if access >= signedIn && user == nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "войдите в аккаунт"})
+			return
+		}
+		if access == verified && !user.EmailVerified && !user.Admin() {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "подтвердите почту: ссылка в письме, которое мы отправили при регистрации"})
 			return
 		}
 		if access == adminOnly && !user.Admin() {

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { api, type Company, formatDate, type Review, useAct, useCatalog, useMe, type User } from "../api";
+import { api, type Company, type Draft, formatDate, type Review, useAct, useCatalog, useMe, type User } from "../api";
 import { Avatar, Failure, Field, Loading, Rating, Stars, StatusBadge, Tags } from "../ui";
 import { loginLink } from "./Auth";
 
@@ -9,6 +9,7 @@ interface Detail {
   company: Company;
   reviews: Review[];
   canManage: boolean;
+  draft: Draft | null;
 }
 
 export function CompanyPage() {
@@ -19,7 +20,7 @@ export function CompanyPage() {
 
   if (detail.isPending) return <Loading />;
   if (detail.isError) return <Failure error={detail.error} />;
-  const { company: c, reviews, canManage } = detail.data;
+  const { company: c, reviews, canManage, draft } = detail.data;
   const mine = reviews.find((r) => r.mine);
   const site = c.website.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
@@ -32,6 +33,24 @@ export function CompanyPage() {
             {c.status === "pending"
               ? "Карточку видите только вы. Она появится в каталоге после проверки."
               : "Карточка не прошла проверку. Поправьте её — она вернётся на модерацию."}
+            {c.status === "rejected" && c.moderationNote && (
+              <>
+                <br />
+                <b>Причина:</b> {c.moderationNote}
+              </>
+            )}
+          </p>
+        )}
+        {draft && (
+          <p className="notice">
+            {draft.status === "pending" ? (
+              <>Ваши изменения на проверке у модератора. До решения в каталоге эта версия карточки.</>
+            ) : (
+              <>
+                Изменения не прошли проверку{draft.note && <>: {draft.note}</>}. В каталоге осталась эта версия.{" "}
+                <Link to={`/companies/${c.slug}/edit`}>Поправить изменения</Link>
+              </>
+            )}
           </p>
         )}
         <header className="company-head">

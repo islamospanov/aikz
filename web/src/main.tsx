@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, useAct, useMe } from "./api";
 import { Admin } from "./pages/Admin";
-import { Auth, Forgot, Reset } from "./pages/Auth";
+import { Auth, Forgot, Reset, Verify, VerifyNotice } from "./pages/Auth";
 import { Cabinet } from "./pages/Cabinet";
 import { CompanyForm } from "./pages/CompanyForm";
 import { CompanyPage } from "./pages/CompanyPage";
@@ -52,6 +52,11 @@ function Header() {
           </Link>
         </nav>
       </div>
+      {me && !me.emailVerified && (
+        <div className="wrap">
+          <VerifyNotice me={me} />
+        </div>
+      )}
     </header>
   );
 }
@@ -92,6 +97,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<Auth />} />
             <Route path="/forgot" element={<Forgot />} />
             <Route path="/reset" element={<Reset />} />
+            <Route path="/verify" element={<Verify />} />
             <Route path="/cabinet" element={<Cabinet />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="*" element={<NotFound />} />

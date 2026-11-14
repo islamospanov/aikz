@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import { api, type Company, useAct, useCatalog, useMe } from "../api";
+import { api, type Company, type Draft, useAct, useCatalog, useMe } from "../api";
 import { Failure, Field, Loading } from "../ui";
 import { loginLink } from "./Auth";
 
@@ -28,12 +28,15 @@ export function CompanyForm() {
   const [form, setForm] = useState(empty);
   const existing = useQuery({
     queryKey: ["company", slug],
-    queryFn: () => api<{ company: Company; canManage: boolean }>("GET", `/companies/${slug}`),
+    queryFn: () => api<{ company: Company; canManage: boolean; draft: Draft | null }>("GET", `/companies/${slug}`),
     enabled: Boolean(slug),
   });
   const company = existing.data?.company;
+  const draft = existing.data?.draft;
   useEffect(() => {
-    if (company) setForm({ ...company, foundedYear: company.foundedYear?.toString() ?? "" });
+    // Если правка уже на проверке или отклонена, продолжаем с неё, а не с версии из каталога.
+    const fields = draft?.fields ?? company;
+    if (fields) setForm({ ...empty, ...fields, foundedYear: fields.foundedYear?.toString() ?? "" });
   }, [company?.id]);
 
   if (me.isPending || (slug && existing.isPending)) return <Loading />;
@@ -73,14 +76,34 @@ export function CompanyForm() {
   };
 
   const admin = me.data.role === "admin";
+  const moderated = company?.status === "published" && !admin;
+  if (!company && !me.data.emailVerified && !admin) {
+    return (
+      <div className="wrap narrow page">
+        <h1>Добавить компанию</h1>
+        <p className="lead">Подать компанию можно после подтверждения почты: на неё придёт решение модератора.</p>
+      </div>
+    );
+  }
   return (
     <div className="wrap narrow page">
       <h1>{company ? "Редактировать карточку" : "Добавить компанию"}</h1>
+      {moderated && (
+        <p className="lead">
+          Изменения появятся в каталоге после проверки модератором — о решении напишем на почту. До этого в каталоге
+          останется текущая версия.
+        </p>
+      )}
+      {moderated && draft?.status === "rejected" && (
+        <p className="notice">
+          Прошлые изменения не прошли проверку.{draft.note && <> Причина: {draft.note}</>}
+        </p>
+      )}
       {!company && (
         <p className="lead">
           {admin
             ? "Карточка появится в каталоге сразу, без представителя."
-            : "Размещение бесплатное. Мы проверим карточку и опубликуем её, а заявки клиентов будут приходить вам на почту и в кабинет."}
+            : "Размещение бесплатное. Модератор проверит карточку и опубликует её — о решении напишем на почту. Заявки клиентов будут приходить вам на почту и в кабинет."}
         </p>
       )}
       <form className="card form" onSubmit={submit}>
@@ -144,7 +167,7 @@ export function CompanyForm() {
           </p>
         )}
         <button className="btn" disabled={act.busy}>
-          {company ? "Сохранить" : admin ? "Опубликовать" : "Отправить на проверку"}
+          {company && !moderated ? "Сохранить" : admin ? "Опубликовать" : "Отправить на проверку"}
         </button>
       </form>
     </div>

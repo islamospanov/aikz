@@ -74,7 +74,82 @@ func (s *Server) register(r *http.Request, _ *store.User) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.sendVerification(r, u); err != nil {
+		return nil, err
+	}
 	return u, s.startSession(r, u)
+}
+
+// sendVerification отправляет ссылку для подтверждения почты. Без SMTP пишет её в лог.
+func (s *Server) sendVerification(r *http.Request, u *store.User) error {
+	token, err := s.Store.CreateEmailVerification(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	// Токен после #, как в ссылке сброса пароля: не уходит на сервер и в логи прокси.
+	link := s.BaseURL + "/verify#" + token
+	if !s.Mailer.Enabled() {
+		slog.Info("почта выключена, ссылка для подтверждения почты", "email", u.Email, "link", link)
+		return nil
+	}
+	s.notify(u.Email, "Подтвердите почту", fmt.Sprintf("Здравствуйте, %s!\n\n"+
+		"Вы зарегистрировались в каталоге ИИ-компаний Казахстана. Чтобы подтвердить почту, откройте ссылку "+
+		"(действует %d часа, сработает один раз):\n%s\n\n"+
+		"Без подтверждения нельзя добавить компанию, получить доступ к карточке и оставить отзыв.\n\n"+
+		"Если вы не регистрировались, просто удалите это письмо.\n",
+		u.Name, int(store.EmailVerificationTTL.Hours()), link))
+	return nil
+}
+
+// notify отправляет письмо в фоне: само действие уже сохранено, сбой почты его не отменяет.
+func (s *Server) notify(to, subject, body string) {
+	go func() {
+		if err := s.Mailer.Send(to, "", subject, body); err != nil {
+			slog.Error("письмо", "subject", subject, "err", err)
+		}
+	}()
+}
+
+// notifyAdmins сообщает администраторам о новой работе в очереди модерации.
+func (s *Server) notifyAdmins(r *http.Request, subject, body string) {
+	emails, err := s.Store.AdminEmails(r.Context())
+	if err != nil {
+		slog.Error("адреса администраторов", "err", err)
+		return
+	}
+	for _, to := range emails {
+		s.notify(to, subject, body+"\nОчередь модерации: "+s.BaseURL+"/admin\n")
+	}
+}
+
+// verifyEmail подтверждает почту по токену из письма и входит в аккаунт:
+// ссылку могли открыть на другом устройстве, а владение почтой она уже доказала.
+func (s *Server) verifyEmail(r *http.Request, _ *store.User) (any, error) {
+	var in struct{ Token string }
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	if err := s.throttle(r, "verify", 10, 10*time.Minute); err != nil {
+		return nil, err
+	}
+	u, err := s.Store.VerifyEmail(r.Context(), strings.TrimSpace(in.Token))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, fail(http.StatusBadRequest, "ссылка устарела или уже использована — войдите и запросите новую")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return u, s.startSession(r, u)
+}
+
+func (s *Server) resendVerification(r *http.Request, u *store.User) (any, error) {
+	if u.EmailVerified {
+		return map[string]bool{"ok": true}, nil
+	}
+	if !s.limit.allow("verify-email|"+u.Email, 3, time.Hour) {
+		return nil, fail(http.StatusTooManyRequests, "письмо уже отправлено — проверьте почту и папку «Спам»")
+	}
+	return map[string]bool{"ok": true}, s.sendVerification(r, u)
 }
 
 func (s *Server) login(r *http.Request, _ *store.User) (any, error) {
@@ -234,7 +309,16 @@ func (s *Server) getCompany(r *http.Request, u *store.User) (any, error) {
 	for i := range reviews {
 		reviews[i].Mine = u != nil && reviews[i].UserID == u.ID
 	}
-	return map[string]any{"company": c, "reviews": reviews, "canManage": manage}, nil
+	// Правку на проверке видят только представитель и админ.
+	var draft *store.Draft
+	if manage {
+		if draft, err = s.Store.Draft(r.Context(), c.ID); errors.Is(err, store.ErrNotFound) {
+			draft = nil
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{"company": c, "reviews": reviews, "canManage": manage, "draft": draft}, nil
 }
 
 type companyInput struct {
@@ -332,6 +416,10 @@ func (s *Server) createCompany(r *http.Request, u *store.User) (any, error) {
 	if err := s.Store.SaveCompany(r.Context(), c); err != nil {
 		return nil, err
 	}
+	if c.Status == store.StatusPending {
+		s.notifyAdmins(r, "Новая компания на модерации: "+c.Name, fmt.Sprintf(
+			"%s (%s) подал(а) компанию «%s», %s.\n\n%s\n", u.Name, u.Email, c.Name, c.City, c.Tagline))
+	}
 	return c, nil
 }
 
@@ -351,20 +439,62 @@ func (s *Server) updateCompany(r *http.Request, u *store.User) (any, error) {
 	if !canManage(u, c) {
 		return nil, fail(http.StatusForbidden, "это не ваша компания")
 	}
+	before := c.Fields()
 	if err := s.apply(r, &in, c); err != nil {
 		return nil, err
+	}
+	// Правки представителя к опубликованной карточке проходят модерацию: до решения
+	// в каталоге остаётся прежняя версия. Админ правит сразу.
+	if c.Status == store.StatusPublished && !u.Admin() {
+		return s.submitDraft(r, u, c, before)
 	}
 	if err := s.Store.SaveCompany(r.Context(), c); err != nil {
 		return nil, err
 	}
-	// Отклонённая карточка после правки возвращается на модерацию.
-	if c.Status == store.StatusRejected && !u.Admin() {
-		c.Status = store.StatusPending
-		if err := s.Store.SetCompanyStatus(r.Context(), c.ID, c.Status); err != nil {
+	if !u.Admin() {
+		// Неопубликованную карточку правят напрямую, старая правка больше не нужна.
+		if err := s.Store.DiscardDraft(r.Context(), c.ID); err != nil {
 			return nil, err
 		}
 	}
+	// Отклонённая карточка после правки возвращается на модерацию.
+	if c.Status == store.StatusRejected && !u.Admin() {
+		c.Status = store.StatusPending
+		if err := s.Store.SetCompanyStatus(r.Context(), c.ID, c.Status, ""); err != nil {
+			return nil, err
+		}
+		s.notifyAdmins(r, "Компания снова на модерации: "+c.Name, fmt.Sprintf(
+			"%s поправил(а) отклонённую карточку «%s».\n\nПрошлая причина отказа: %s\n", u.Name, c.Name, c.ModerationNote))
+	}
 	return c, nil
+}
+
+// submitDraft кладёт правку опубликованной карточки на проверку. Если представитель
+// вернул всё как было, правка просто убирается.
+func (s *Server) submitDraft(r *http.Request, u *store.User, edited *store.Company, before store.CompanyFields) (any, error) {
+	ctx := r.Context()
+	after := edited.Fields()
+	if after.Equal(before) {
+		if err := s.Store.DiscardDraft(ctx, edited.ID); err != nil {
+			return nil, err
+		}
+	} else {
+		prev, err := s.Store.Draft(ctx, edited.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+		if err := s.Store.SubmitDraft(ctx, edited.ID, after); err != nil {
+			return nil, err
+		}
+		body := fmt.Sprintf("%s (%s) поправил(а) опубликованную карточку «%s». До решения в каталоге прежняя версия.\n",
+			u.Name, u.Email, before.Name)
+		if prev != nil && prev.Note != "" {
+			body += "\nПрошлая причина отказа: " + prev.Note + "\n"
+		}
+		s.notifyAdmins(r, "Правка карточки на модерации: "+before.Name, body)
+	}
+	// Возвращаем карточку как она есть в каталоге.
+	return s.Store.Company(ctx, store.CompanyFilter{ID: edited.ID})
 }
 
 // published находит опубликованную компанию из пути запроса.
@@ -516,6 +646,14 @@ func (s *Server) cabinet(r *http.Request, u *store.User) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	for i := range companies {
+		d, err := s.Store.Draft(r.Context(), companies[i].ID)
+		if err == nil {
+			companies[i].DraftStatus = d.Status
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+	}
 	inbox, err := s.Store.RequestsToOwner(r.Context(), u.ID)
 	if err != nil {
 		return nil, err
@@ -561,7 +699,11 @@ func (s *Server) adminOverview(r *http.Request, _ *store.User) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"companies": companies, "claims": claims, "requests": requests, "reviews": reviews, "sources": sources}, nil
+	drafts, err := s.Store.PendingDrafts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"companies": companies, "drafts": drafts, "claims": claims, "requests": requests, "reviews": reviews, "sources": sources}, nil
 }
 
 func (s *Server) adminCompanyStatus(r *http.Request, _ *store.User) (any, error) {
@@ -569,14 +711,110 @@ func (s *Server) adminCompanyStatus(r *http.Request, _ *store.User) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	var in struct{ Status string }
+	var in struct{ Status, Note string }
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
 	if !slices.Contains([]string{store.StatusPending, store.StatusPublished, store.StatusRejected}, in.Status) {
 		return nil, fail(http.StatusBadRequest, "неизвестный статус")
 	}
-	return map[string]bool{"ok": true}, s.Store.SetCompanyStatus(r.Context(), id, in.Status)
+	note, err := text("Причина отказа", in.Note, 0, 1000)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.Store.Company(r.Context(), store.CompanyFilter{ID: id})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Store.SetCompanyStatus(r.Context(), id, in.Status, note); err != nil {
+		return nil, err
+	}
+	if c.OwnerID != nil && c.Status != in.Status {
+		s.notifyOwner(r, c, in.Status, note)
+	}
+	return map[string]bool{"ok": true}, nil
+}
+
+// adminResolveDraft одобряет или отклоняет правку карточки. at — время подачи правки,
+// которую видел модератор: если представитель успел её изменить, решение не применяется.
+func (s *Server) adminResolveDraft(r *http.Request, _ *store.User) (any, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	var in struct {
+		Approve bool
+		At      time.Time
+		Note    string
+	}
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	note, err := text("Причина отказа", in.Note, 0, 1000)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.Store.Company(r.Context(), store.CompanyFilter{ID: id})
+	if err != nil {
+		return nil, err
+	}
+	err = s.Store.ResolveDraft(r.Context(), id, in.At, in.Approve, note)
+	if errors.Is(err, store.ErrStale) {
+		return nil, fail(http.StatusConflict, "представитель успел изменить правку — обновите страницу и посмотрите новую версию")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if c.OwnerID != nil {
+		s.notifyOwnerDraft(r, c, in.Approve, note)
+	}
+	return map[string]bool{"ok": true}, nil
+}
+
+func (s *Server) notifyOwnerDraft(r *http.Request, c *store.Company, approved bool, note string) {
+	owner, err := s.Store.UserByID(r.Context(), *c.OwnerID)
+	if err != nil {
+		slog.Error("представитель компании", "company", c.Slug, "err", err)
+		return
+	}
+	page := s.BaseURL + "/companies/" + c.Slug
+	if approved {
+		s.notify(owner.Email, "Изменения опубликованы: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+			"Изменения в карточке «%s» прошли проверку и уже в каталоге:\n%s\n", owner.Name, c.Name, page))
+		return
+	}
+	reason := "Модератор не указал причину."
+	if note != "" {
+		reason = "Причина: " + note
+	}
+	s.notify(owner.Email, "Изменения не прошли проверку: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+		"Изменения в карточке «%s» не прошли проверку. %s\n\n"+
+		"В каталоге осталась прежняя версия. Поправьте изменения — после сохранения они снова уйдут на модерацию:\n%s/edit\n",
+		owner.Name, c.Name, reason, page))
+}
+
+// notifyOwner сообщает представителю решение модератора по карточке.
+func (s *Server) notifyOwner(r *http.Request, c *store.Company, status, note string) {
+	owner, err := s.Store.UserByID(r.Context(), *c.OwnerID)
+	if err != nil {
+		slog.Error("представитель компании", "company", c.Slug, "err", err)
+		return
+	}
+	page := s.BaseURL + "/companies/" + c.Slug
+	switch status {
+	case store.StatusPublished:
+		s.notify(owner.Email, "Компания опубликована: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+			"Карточка «%s» прошла проверку и появилась в каталоге ИИ-компаний Казахстана:\n%s\n\n"+
+			"Заявки клиентов будут приходить в кабинет и на почту компании.\n", owner.Name, c.Name, page))
+	case store.StatusRejected:
+		reason := "Модератор не указал причину."
+		if note != "" {
+			reason = "Причина: " + note
+		}
+		s.notify(owner.Email, "Компания не прошла проверку: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+			"Карточка «%s» не прошла проверку. %s\n\n"+
+			"Поправьте карточку — после сохранения она снова уйдёт на модерацию:\n%s/edit\n", owner.Name, c.Name, reason, page))
+	}
 }
 
 func (s *Server) adminDeleteCompany(r *http.Request, _ *store.User) (any, error) {
