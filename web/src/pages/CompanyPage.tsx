@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { type FormEvent, useEffect, useState } from "react";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { api, type Company, type Draft, formatDate, type Review, useAct, useCatalog, useMe, type User } from "../api";
 import { Avatar, Failure, Field, Loading, Rating, Stars, StatusBadge, Tags, UnverifiedBadge } from "../ui";
 import { loginLink } from "./Auth";
@@ -12,8 +12,44 @@ interface Detail {
   draft: Draft | null;
 }
 
+/**
+ * Код приглашения из ссылки, которую администратор отправил компании (?invite=…).
+ * Запоминаем его в браузере: человек может уйти регистрироваться и подтверждать почту.
+ */
+function useInvite(slug: string | undefined) {
+  const [params] = useSearchParams();
+  const key = `aikz-invite:${slug}`;
+  const fromLink = params.get("invite") ?? "";
+  useEffect(() => {
+    if (!fromLink) return;
+    try {
+      localStorage.setItem(key, fromLink);
+    } catch {
+      /* без хранилища код живёт, пока открыта ссылка */
+    }
+  }, [key, fromLink]);
+  if (fromLink) return fromLink;
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function forgetInvite(slug: string) {
+  try {
+    localStorage.removeItem(`aikz-invite:${slug}`);
+  } catch {
+    /* нечего забывать */
+  }
+}
+
 export function CompanyPage() {
   const { slug } = useParams();
+  const storedInvite = useInvite(slug);
+  // done — карточку только что подтвердили по приглашению; dropped — ссылка не подошла.
+  const [invitePhase, setInvitePhase] = useState<"active" | "done" | "dropped">("active");
+  const invite = invitePhase === "dropped" ? "" : storedInvite;
   const { data: me } = useMe();
   const catalog = useCatalog();
   const detail = useQuery({ queryKey: ["company", slug], queryFn: () => api<Detail>("GET", `/companies/${slug}`) });
@@ -87,6 +123,11 @@ export function CompanyPage() {
               Telegram: @{c.telegram}
             </a>
           )}
+          {c.instagram && (
+            <a href={`https://www.instagram.com/${c.instagram}/`} target="_blank" rel="noopener noreferrer nofollow">
+              Instagram: @{c.instagram}
+            </a>
+          )}
         </section>
 
         {c.status === "published" && (
@@ -125,16 +166,110 @@ export function CompanyPage() {
       </div>
 
       <aside className="company-side" id="request">
+        {c.status === "published" && invitePhase === "done" && <InviteDone company={c} />}
+        {c.status === "published" && !c.claimed && invite && invitePhase === "active" && (
+          <InviteBox
+            company={c}
+            me={me ?? null}
+            invite={invite}
+            onClaimed={() => setInvitePhase("done")}
+            onDrop={() => setInvitePhase("dropped")}
+          />
+        )}
         {c.status === "published" && <RequestForm company={c} me={me ?? null} />}
-        {c.status === "published" && !c.claimed && <ClaimBox company={c} me={me ?? null} />}
+        {c.status === "published" && !c.claimed && !invite && <ClaimBox company={c} me={me ?? null} />}
       </aside>
     </div>
   );
 }
 
 function LoginLink({ children }: { children: string }) {
-  const { pathname } = useLocation();
-  return <Link to={loginLink(pathname)}>{children}</Link>;
+  const { pathname, search } = useLocation();
+  return <Link to={loginLink(pathname + search)}>{children}</Link>;
+}
+
+function InviteDone({ company }: { company: Company }) {
+  return (
+    <div className="card form invite">
+      <h3>Карточка ваша</h3>
+      <p>
+        Теперь вы представитель «{company.name}». Заявки клиентов — в <Link to="/cabinet">кабинете</Link>. Добавьте почту
+        в карточку, чтобы новые заявки приходили и на неё.
+      </p>
+      <Link className="btn btn-small" to={`/companies/${company.slug}/edit`}>
+        Заполнить карточку
+      </Link>
+    </div>
+  );
+}
+
+/** Компания пришла по ссылке-приглашению: подтверждает карточку без проверки модератором. */
+function InviteBox({
+  company,
+  me,
+  invite,
+  onClaimed,
+  onDrop,
+}: {
+  company: Company;
+  me: User | null;
+  invite: string;
+  onClaimed: () => void;
+  onDrop: () => void;
+}) {
+  const act = useAct();
+  const [comment, setComment] = useState("");
+  return (
+    <div className="card form invite">
+      <h3>Это ваша компания</h3>
+      <p>
+        Вы перешли по приглашению. Подтвердите карточку — откроются заявки клиентов, и вы сможете править описание и
+        отвечать на отзывы. Это бесплатно.
+      </p>
+      {!me ? (
+        <p>
+          <LoginLink>Войдите или зарегистрируйтесь</LoginLink>, затем вернитесь на эту страницу.
+        </p>
+      ) : !me.emailVerified && me.role !== "admin" ? (
+        <p className="muted">Подтвердите почту по ссылке из письма, затем вернитесь на эту страницу.</p>
+      ) : (
+        <form
+          className="form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await act.run(async () => {
+              await api("POST", `/companies/${company.id}/claim`, { comment, invite });
+              // До обновления карточки: с представителем блок приглашения уже не покажется.
+              forgetInvite(company.slug);
+              onClaimed();
+            });
+          }}
+        >
+          <Field label="Кто вы в компании" hint="Необязательно: должность или роль">
+            <input maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
+          </Field>
+          {act.error && (
+            <p className="error" role="alert">
+              {act.error}{" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  forgetInvite(company.slug);
+                  onDrop();
+                }}
+              >
+                Запросить доступ без приглашения
+              </button>
+            </p>
+          )}
+          <button className="btn" disabled={act.busy}>
+            Подтвердить карточку
+          </button>
+        </form>
+      )}
+    </div>
+  );
 }
 
 function ReviewItem({ review: r, canReply }: { review: Review; canReply: boolean }) {

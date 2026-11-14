@@ -249,6 +249,7 @@ type Company struct {
 	Email       string `json:"email"`
 	Phone       string `json:"phone"`
 	Telegram    string `json:"telegram"`
+	Instagram   string `json:"instagram"`
 	FoundedYear *int   `json:"foundedYear"`
 	Status      string `json:"status"`
 	// ModerationNote — причина отказа от модератора. Видна только тем, кому видна
@@ -305,7 +306,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 		add(`c.owner_id = ?`, f.OwnerID)
 	}
 	q := `SELECT c.id, c.slug, c.name, c.tagline, c.description, c.city, c.website, c.email, c.phone, c.telegram,
-			c.founded_year, c.status, c.moderation_note, c.owner_id, c.created_at,
+			c.instagram, c.founded_year, c.status, c.moderation_note, c.owner_id, c.created_at,
 			ARRAY(SELECT category_slug FROM company_categories x WHERE x.company_id = c.id ORDER BY 1),
 			COALESCE((SELECT avg(rating)::float8 FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden), 0) AS rating,
 			(SELECT count(*) FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden) AS reviews
@@ -323,7 +324,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	for rows.Next() {
 		var c Company
 		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Tagline, &c.Description, &c.City, &c.Website, &c.Email, &c.Phone,
-			&c.Telegram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.Categories, &c.Rating, &c.Reviews); err != nil {
+			&c.Telegram, &c.Instagram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.Categories, &c.Rating, &c.Reviews); err != nil {
 			return nil, err
 		}
 		c.Claimed = c.OwnerID != nil
@@ -377,17 +378,17 @@ func saveCompany(ctx context.Context, tx pgx.Tx, c *Company) error {
 			c.Slug = fmt.Sprintf("%s-%d", base, n)
 		}
 		err := tx.QueryRow(ctx, `INSERT INTO companies (slug, name, tagline, description, city, website, email, phone,
-				telegram, founded_year, status, owner_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, created_at`,
-			c.Slug, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.FoundedYear,
-			c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt)
+				telegram, instagram, founded_year, status, owner_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id, created_at`,
+			c.Slug, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.Instagram,
+			c.FoundedYear, c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt)
 		if err != nil {
 			return err
 		}
 	} else {
 		tag, err := tx.Exec(ctx, `UPDATE companies SET name = $2, tagline = $3, description = $4, city = $5, website = $6,
-				email = $7, phone = $8, telegram = $9, founded_year = $10, updated_at = now() WHERE id = $1`,
-			c.ID, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.FoundedYear)
+				email = $7, phone = $8, telegram = $9, instagram = $10, founded_year = $11, updated_at = now() WHERE id = $1`,
+			c.ID, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.Instagram, c.FoundedYear)
 		if err != nil {
 			return err
 		}
@@ -419,18 +420,19 @@ type CompanyFields struct {
 	Email       string   `json:"email"`
 	Phone       string   `json:"phone"`
 	Telegram    string   `json:"telegram"`
+	Instagram   string   `json:"instagram"`
 	FoundedYear *int     `json:"foundedYear"`
 	Categories  []string `json:"categories"`
 }
 
 func (c *Company) Fields() CompanyFields {
 	return CompanyFields{c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram,
-		c.FoundedYear, slices.Clone(c.Categories)}
+		c.Instagram, c.FoundedYear, slices.Clone(c.Categories)}
 }
 
 func (f CompanyFields) applyTo(c *Company) {
 	c.Name, c.Tagline, c.Description, c.City = f.Name, f.Tagline, f.Description, f.City
-	c.Website, c.Email, c.Phone, c.Telegram = f.Website, f.Email, f.Phone, f.Telegram
+	c.Website, c.Email, c.Phone, c.Telegram, c.Instagram = f.Website, f.Email, f.Phone, f.Telegram, f.Instagram
 	c.FoundedYear, c.Categories = f.FoundedYear, slices.Clone(f.Categories)
 }
 
@@ -441,7 +443,8 @@ func (f CompanyFields) Equal(o CompanyFields) bool {
 	slices.Sort(b)
 	sameYear := (f.FoundedYear == nil) == (o.FoundedYear == nil) && (f.FoundedYear == nil || *f.FoundedYear == *o.FoundedYear)
 	return sameYear && slices.Equal(a, b) && f.Name == o.Name && f.Tagline == o.Tagline && f.Description == o.Description &&
-		f.City == o.City && f.Website == o.Website && f.Email == o.Email && f.Phone == o.Phone && f.Telegram == o.Telegram
+		f.City == o.City && f.Website == o.Website && f.Email == o.Email && f.Phone == o.Phone && f.Telegram == o.Telegram &&
+		f.Instagram == o.Instagram
 }
 
 // Draft — правка карточки на проверке (pending) или отклонённая (rejected).
@@ -606,6 +609,62 @@ func (s *Store) AllRequests(ctx context.Context) ([]Request, error) {
 	return s.requests(ctx, `true`)
 }
 
+// Outreach — компания без представителя и без почты, которой оставили заявки.
+// Узнать о них она может, только если администратор напишет ей сам, например в Direct.
+type Outreach struct {
+	CompanyID   int64     `json:"companyId"`
+	CompanySlug string    `json:"companySlug"`
+	CompanyName string    `json:"companyName"`
+	Instagram   string    `json:"instagram"`
+	Telegram    string    `json:"telegram"`
+	Phone       string    `json:"phone"`
+	Website     string    `json:"website"`
+	InviteToken string    `json:"inviteToken"`
+	Total       int       `json:"total"` // все заявки компании
+	Fresh       int       `json:"fresh"` // о которых компании ещё не сообщили
+	Since       time.Time `json:"since"` // самая ранняя из несообщённых
+}
+
+// OutreachQueue — компании, которым пора написать о заявках, от давних к свежим.
+// Карточкам без кода приглашения выдаёт код: его отправляют в сообщении.
+func (s *Store) OutreachQueue(ctx context.Context) ([]Outreach, error) {
+	rows, err := s.db.Query(ctx, `SELECT c.id, c.slug, c.name, c.instagram, c.telegram, c.phone, c.website, c.invite_token,
+			count(*), count(*) FILTER (WHERE r.relayed_at IS NULL), min(r.created_at) FILTER (WHERE r.relayed_at IS NULL)
+		FROM companies c JOIN requests r ON r.company_id = c.id
+		WHERE c.owner_id IS NULL AND c.email = '' AND c.status = 'published'
+		GROUP BY c.id
+		HAVING count(*) FILTER (WHERE r.relayed_at IS NULL) > 0
+		ORDER BY 11`)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Outreach])
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].InviteToken != "" {
+			continue
+		}
+		// NULLIF: если код успели выдать параллельно, остаётся прежний.
+		err := s.db.QueryRow(ctx, `UPDATE companies SET invite_token = COALESCE(NULLIF(invite_token, ''), $2)
+			WHERE id = $1 RETURNING invite_token`, out[i].CompanyID, auth.NewToken()).Scan(&out[i].InviteToken)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if out == nil {
+		out = []Outreach{}
+	}
+	return out, nil
+}
+
+// MarkRelayed отмечает, что компании сообщили обо всех её заявках на этот момент.
+func (s *Store) MarkRelayed(ctx context.Context, companyID int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE requests SET relayed_at = now() WHERE company_id = $1 AND relayed_at IS NULL`, companyID)
+	return err
+}
+
 // ---------- отзывы ----------
 
 type Review struct {
@@ -736,11 +795,39 @@ func (s *Store) ResolveClaim(ctx context.Context, id int64, approve bool) error 
 			_, err := tx.Exec(ctx, `UPDATE claims SET status = 'rejected' WHERE id = $1`, id)
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE companies SET owner_id = $2 WHERE id = $1`, companyID, userID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE companies SET owner_id = $2, invite_token = '' WHERE id = $1`, companyID, userID); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE claims SET status = CASE WHEN id = $1 THEN 'approved' ELSE 'rejected' END
 			WHERE company_id = $2 AND status = 'pending'`, id, companyID)
+		return err
+	})
+}
+
+// ErrBadInvite — код приглашения не подошёл: неверный, уже использован или у карточки есть представитель.
+var ErrBadInvite = errors.New("код приглашения не подошёл")
+
+// ClaimByInvite делает пользователя представителем карточки по коду из приглашения.
+// Код одноразовый; остальные заявки на карточку отклоняются.
+func (s *Store) ClaimByInvite(ctx context.Context, companyID, userID int64, token, comment string) error {
+	if token == "" {
+		return ErrBadInvite
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE companies SET owner_id = $2, invite_token = ''
+			WHERE id = $1 AND owner_id IS NULL AND invite_token <> '' AND invite_token = $3`, companyID, userID, token)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrBadInvite
+		}
+		if _, err := tx.Exec(ctx, `UPDATE claims SET status = 'rejected' WHERE company_id = $1 AND status = 'pending'`, companyID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO claims (company_id, user_id, comment, status) VALUES ($1, $2, $3, 'approved')
+			ON CONFLICT (company_id, user_id) DO UPDATE SET comment = EXCLUDED.comment, status = 'approved', created_at = now()`,
+			companyID, userID, comment)
 		return err
 	})
 }

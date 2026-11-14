@@ -9,6 +9,8 @@ import {
   type CompanyFields,
   type Draft,
   formatDate,
+  type Outreach,
+  plural,
   type Review,
   type ServiceRequest,
   type Source,
@@ -27,6 +29,7 @@ interface Overview {
   requests: ServiceRequest[];
   reviews: Review[];
   sources: Source[];
+  outreach: Outreach[];
 }
 
 export function Admin() {
@@ -42,7 +45,7 @@ export function Admin() {
   if (!admin) return <Failure error={new Error("Раздел только для администратора")} />;
   if (overview.isPending) return <Loading />;
   if (overview.isError) return <Failure error={overview.error} />;
-  const { companies, drafts, claims, requests, reviews, sources } = overview.data;
+  const { companies, drafts, claims, requests, reviews, sources, outreach } = overview.data;
   const pending = companies.filter((c) => c.status === "pending");
   const setStatus = (c: Company, status: Company["status"], note = "") =>
     act.run(() => api("POST", `/admin/companies/${c.id}/status`, { status, note }));
@@ -70,7 +73,11 @@ export function Admin() {
               <span className="muted">{c.city}</span>
             </div>
             <p>{c.tagline}</p>
-            <p className="muted">{[c.website, c.email, c.phone, c.telegram && "@" + c.telegram].filter(Boolean).join(" · ")}</p>
+            <p className="muted">
+              {[c.website, c.email, c.phone, c.telegram && "Telegram @" + c.telegram, c.instagram && "Instagram @" + c.instagram]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
             {c.moderationNote && <p className="muted">Повторная подача. Прошлая причина отказа: {c.moderationNote}</p>}
             <Decision busy={act.busy} onDecide={(status, note) => setStatus(c, status, note)} />
           </div>
@@ -131,6 +138,25 @@ export function Admin() {
               </button>
             </div>
           </div>
+        ))}
+      </div>
+
+      <h2 className="section-title">
+        Передать заявки<span className="count">{outreach.length}</span>
+      </h2>
+      <p className="muted">
+        Компании без почты и представителя не узнают о заявке сами. Отправьте им сообщение со ссылкой-приглашением: по ней
+        компания сразу получает доступ к карточке и видит все заявки. Данные клиентов в сообщение не попадают.
+      </p>
+      {outreach.length === 0 && <p className="muted">Передавать нечего.</p>}
+      <div className="stack">
+        {outreach.map((o) => (
+          <OutreachCard
+            key={o.companyId}
+            item={o}
+            busy={act.busy}
+            onSent={() => act.run(() => api("POST", `/admin/companies/${o.companyId}/relayed`))}
+          />
         ))}
       </div>
 
@@ -211,7 +237,7 @@ export function Admin() {
         Заявки клиентов<span className="count">{requests.length}</span>
       </h2>
       <p className="muted">
-        Все заявки каталога. Компаниям без представителя и без почты заявку нужно передать вручную.
+        Все заявки каталога. Компаниям без представителя и без почты их передают вручную — раздел «Передать заявки» выше.
       </p>
       {requests.length > 0 && <RequestList items={requests} incoming />}
 
@@ -262,6 +288,7 @@ const fieldLabels: [keyof CompanyFields, string][] = [
   ["email", "Почта для заявок"],
   ["phone", "Телефон"],
   ["telegram", "Telegram"],
+  ["instagram", "Instagram"],
 ];
 
 /** Только изменённые поля: было → стало. */
@@ -289,6 +316,79 @@ function DraftDiff({ before, after, categories }: { before: CompanyFields; after
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Текст для Direct: повод подтвердить карточку, без данных клиентов. */
+function outreachText(o: Outreach) {
+  const origin = window.location.origin;
+  const link = `${origin}/companies/${o.companySlug}?invite=${encodeURIComponent(o.inviteToken)}`;
+  return [
+    `Здравствуйте! Пишу из каталога ИИ-компаний Казахстана: ${origin}`,
+    `Вашей компании «${o.companyName}» через каталог оставили ${plural(o.total, "заявку", "заявки", "заявок")}. Клиенты описали задачу и ждут ответа.`,
+    `Чтобы увидеть заявки и контакты клиентов, подтвердите карточку компании — это бесплатно и займёт пару минут:\n${link}`,
+    `После подтверждения новые заявки будут приходить вам на почту.`,
+  ].join("\n\n");
+}
+
+/** Компания в очереди на ручное сообщение: готовый текст, ссылка на чат и отметка «написал». */
+function OutreachCard({ item: o, busy, onSent }: { item: Outreach; busy: boolean; onSent: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const message = outreachText(o);
+  const chat = o.instagram
+    ? { href: `https://ig.me/m/${o.instagram}`, label: "Открыть Direct" }
+    : o.telegram
+      ? { href: `https://t.me/${o.telegram}`, label: "Открыть Telegram" }
+      : null;
+  return (
+    <div className="card">
+      <div className="row between">
+        <Link to={`/companies/${o.companySlug}`}>
+          <b>{o.companyName}</b>
+        </Link>
+        <span className="muted">
+          {o.fresh === o.total ? plural(o.fresh, "заявка", "заявки", "заявок") : `новых ${o.fresh} из ${o.total}`} · с{" "}
+          {formatDate(o.since)}
+        </span>
+      </div>
+      <p className="muted">
+        {[o.instagram && "Instagram @" + o.instagram, o.telegram && "Telegram @" + o.telegram, o.phone, o.website]
+          .filter(Boolean)
+          .join(" · ") || "Контактов для сообщения нет — добавьте Instagram или Telegram в карточку"}
+      </p>
+      <textarea
+        className="outreach-text"
+        readOnly
+        rows={8}
+        value={message}
+        aria-label="Текст сообщения"
+        onFocus={(e) => e.target.select()}
+      />
+      <div className="row">
+        <button
+          className="btn btn-ghost btn-small"
+          type="button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(message);
+              setCopied(true);
+            } catch {
+              setCopied(false);
+            }
+          }}
+        >
+          {copied ? "Скопировано" : "Скопировать текст"}
+        </button>
+        {chat && (
+          <a className="btn btn-ghost btn-small" href={chat.href} target="_blank" rel="noopener noreferrer">
+            {chat.label}
+          </a>
+        )}
+        <button className="btn btn-small" disabled={busy} onClick={onSent}>
+          Написал(а) компании
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -330,8 +331,30 @@ type companyInput struct {
 	Email       string   `json:"email"`
 	Phone       string   `json:"phone"`
 	Telegram    string   `json:"telegram"`
+	Instagram   string   `json:"instagram"`
 	FoundedYear *int     `json:"foundedYear"`
 	Categories  []string `json:"categories"`
+}
+
+var instagramName = regexp.MustCompile(`^[a-z0-9._]{1,30}$`)
+
+// instagram приводит ник или ссылку на профиль к нику без @ в нижнем регистре.
+func instagram(v string) (string, error) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" {
+		return "", nil
+	}
+	if i := strings.Index(v, "instagram.com/"); i >= 0 {
+		v = v[i+len("instagram.com/"):]
+		if j := strings.IndexAny(v, "/?#"); j >= 0 {
+			v = v[:j]
+		}
+	}
+	v = strings.TrimPrefix(v, "@")
+	if !instagramName.MatchString(v) || slices.Contains([]string{"p", "reel", "reels", "stories", "explore"}, v) {
+		return "", fail(http.StatusBadRequest, "проверьте Instagram: нужен ник или ссылка на профиль")
+	}
+	return v, nil
 }
 
 // apply проверяет поля и переносит их в c.
@@ -355,6 +378,9 @@ func (s *Server) apply(r *http.Request, in *companyInput, c *store.Company) (err
 		return err
 	}
 	c.Telegram = strings.TrimPrefix(strings.TrimPrefix(c.Telegram, "https://t.me/"), "@")
+	if c.Instagram, err = instagram(in.Instagram); err != nil {
+		return err
+	}
 
 	c.Website = strings.TrimSpace(in.Website)
 	if c.Website != "" {
@@ -372,8 +398,8 @@ func (s *Server) apply(r *http.Request, in *companyInput, c *store.Company) (err
 			return err
 		}
 	}
-	if c.Website == "" && c.Email == "" && c.Phone == "" && c.Telegram == "" {
-		return fail(http.StatusBadRequest, "укажите хотя бы один контакт: сайт, почту, телефон или Telegram")
+	if c.Website == "" && c.Email == "" && c.Phone == "" && c.Telegram == "" && c.Instagram == "" {
+		return fail(http.StatusBadRequest, "укажите хотя бы один контакт: сайт, почту, телефон, Telegram или Instagram")
 	}
 	c.FoundedYear = in.FoundedYear
 	if y := in.FoundedYear; y != nil && (*y < 1950 || *y > time.Now().Year()) {
@@ -506,8 +532,11 @@ func (s *Server) published(r *http.Request) (*store.Company, error) {
 	return s.Store.Company(r.Context(), store.CompanyFilter{ID: id, Status: store.StatusPublished})
 }
 
+// claimCompany — заявка «это моя компания». С кодом из приглашения, которое
+// администратор отправил компании (например, в Direct), доступ открывается сразу:
+// код получил только тот, кто читает сообщения компании.
 func (s *Server) claimCompany(r *http.Request, u *store.User) (any, error) {
-	var in struct{ Comment string }
+	var in struct{ Comment, Invite string }
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
@@ -518,14 +547,34 @@ func (s *Server) claimCompany(r *http.Request, u *store.User) (any, error) {
 	if c.Claimed {
 		return nil, fail(http.StatusConflict, "у этой компании уже есть представитель")
 	}
-	comment, err := text("Кто вы в компании", in.Comment, 10, 1000)
+	invite := strings.TrimSpace(in.Invite)
+	minComment := 10
+	if invite != "" {
+		minComment = 0
+	}
+	comment, err := text("Кто вы в компании", in.Comment, minComment, 1000)
 	if err != nil {
 		return nil, err
+	}
+	if invite != "" {
+		if err := s.throttle(r, "invite", 10, 10*time.Minute); err != nil {
+			return nil, err
+		}
+		err := s.Store.ClaimByInvite(r.Context(), c.ID, u.ID, invite, comment)
+		if errors.Is(err, store.ErrBadInvite) {
+			return nil, fail(http.StatusBadRequest, "ссылка из приглашения устарела — отправьте заявку на доступ без неё, мы проверим её вручную")
+		}
+		if err != nil {
+			return nil, err
+		}
+		s.notifyAdmins(r, "Компания подтвердила карточку: "+c.Name, fmt.Sprintf(
+			"%s (%s) стал(а) представителем «%s» по ссылке из приглашения.\n\n%s/companies/%s\n", u.Name, u.Email, c.Name, s.BaseURL, c.Slug))
+		return map[string]bool{"ok": true, "approved": true}, nil
 	}
 	if err := s.Store.CreateClaim(r.Context(), c.ID, u.ID, comment); err != nil {
 		return nil, err
 	}
-	return map[string]bool{"ok": true}, nil
+	return map[string]bool{"ok": true, "approved": false}, nil
 }
 
 func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
@@ -576,6 +625,11 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 				slog.Error("письмо о заявке", "company", c.Slug, "err", err)
 			}
 		}()
+	} else if !c.Claimed {
+		// Заявку компании без почты и представителя передаёт администратор вручную.
+		s.notifyAdmins(r, "Заявку нужно передать: "+c.Name, fmt.Sprintf(
+			"Компании «%s» оставили заявку, но у неё нет почты и представителя. "+
+				"Напишите компании — готовый текст и ссылка-приглашение в разделе «Передать заявки».\n", c.Name))
 	}
 	return map[string]bool{"ok": true}, nil
 }
@@ -703,7 +757,26 @@ func (s *Server) adminOverview(r *http.Request, _ *store.User) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"companies": companies, "drafts": drafts, "claims": claims, "requests": requests, "reviews": reviews, "sources": sources}, nil
+	outreach, err := s.Store.OutreachQueue(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"companies": companies, "drafts": drafts, "claims": claims, "requests": requests, "reviews": reviews,
+		"sources": sources, "outreach": outreach}, nil
+}
+
+// adminRelayed: администратор написал компании о её заявках, убираем её из очереди
+// до следующей заявки.
+func (s *Server) adminRelayed(r *http.Request, _ *store.User) (any, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	var in struct{}
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, s.Store.MarkRelayed(r.Context(), id)
 }
 
 func (s *Server) adminCompanyStatus(r *http.Request, _ *store.User) (any, error) {

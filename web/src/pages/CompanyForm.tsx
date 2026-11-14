@@ -14,6 +14,7 @@ const empty = {
   email: "",
   phone: "",
   telegram: "",
+  instagram: "",
   foundedYear: "",
   categories: [] as string[],
 };
@@ -65,6 +66,7 @@ export function CompanyForm() {
       email: form.email,
       phone: form.phone,
       telegram: form.telegram,
+      instagram: form.instagram,
       foundedYear: form.foundedYear ? Number(form.foundedYear) : null,
       categories: form.categories,
     };
@@ -159,6 +161,9 @@ export function CompanyForm() {
           </Field>
           <Field label="Telegram">
             <input maxLength={60} placeholder="@company" {...bind("telegram")} />
+          </Field>
+          <Field label="Instagram">
+            <input maxLength={200} placeholder="@company или ссылка на профиль" {...bind("instagram")} />
           </Field>
         </div>
         {act.error && (

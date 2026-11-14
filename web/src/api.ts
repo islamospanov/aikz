@@ -25,6 +25,8 @@ export interface Company {
   email: string;
   phone: string;
   telegram: string;
+  /** Ник в Instagram без @. */
+  instagram: string;
   foundedYear: number | null;
   status: "pending" | "published" | "rejected";
   /** Причина отказа от модератора; видна только представителю и админу. */
@@ -40,7 +42,17 @@ export interface Company {
 /** Поля карточки, которые меняет представитель. */
 export type CompanyFields = Pick<
   Company,
-  "name" | "tagline" | "description" | "city" | "website" | "email" | "phone" | "telegram" | "foundedYear" | "categories"
+  | "name"
+  | "tagline"
+  | "description"
+  | "city"
+  | "website"
+  | "email"
+  | "phone"
+  | "telegram"
+  | "instagram"
+  | "foundedYear"
+  | "categories"
 >;
 
 /** Правка опубликованной карточки: на проверке или отклонена с причиной. */
@@ -73,6 +85,23 @@ export interface ServiceRequest {
   contact: string;
   message: string;
   createdAt: string;
+}
+
+/** Компания без почты и представителя, которой оставили заявки: ей пишут вручную. */
+export interface Outreach {
+  companyId: number;
+  companySlug: string;
+  companyName: string;
+  instagram: string;
+  telegram: string;
+  phone: string;
+  website: string;
+  inviteToken: string;
+  /** Все заявки компании. */
+  total: number;
+  /** Заявки, о которых компании ещё не сообщили. */
+  fresh: number;
+  since: string;
 }
 
 export interface Claim {

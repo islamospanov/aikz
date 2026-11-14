@@ -31,8 +31,9 @@ const instructions = `Каталог ИИ-компаний Казахстана.
 Правила для карточек:
 - Только факты из открытых источников, в первую очередь с сайта самой компании. Ничего не выдумывай: нет сведений — оставь поле пустым.
 - Тексты пиши своими словами на русском, не копируй чужие описания и отзывы.
-- Контакты — только рабочие контакты компании (общая почта, телефон с сайта). Личные телефоны и почты сотрудников не указывай.
-- Перед созданием проверь find_companies, нет ли компании в каталоге.
+- Контакты — только рабочие контакты компании (общая почта, телефон с сайта, её Instagram). Личные телефоны, почты и аккаунты сотрудников не указывай.
+- Если карточку заводят по профилю в Instagram, укажи его в поле instagram; описание составь по шапке профиля и постам, а сайт, телефон и Telegram бери оттуда, если они там есть.
+- Перед созданием проверь find_companies, нет ли компании в каталоге: ищи по названию, сайту и нику в Instagram.
 - Карточка публикуется сразу, без модерации, с меткой «Не подтверждена компанией», пока у неё нет представителя. Поэтому заводи карточку, только когда уверен в сведениях.
 - Категории — только slug из списка categories.`
 
@@ -191,6 +192,7 @@ type brief struct {
 	Name       string   `json:"name"`
 	City       string   `json:"city"`
 	Website    string   `json:"website"`
+	Instagram  string   `json:"instagram"`
 	Status     string   `json:"status"`
 	Claimed    bool     `json:"claimed"`
 	Categories []string `json:"categories"`
@@ -198,7 +200,7 @@ type brief struct {
 }
 
 func (c *client) brief(co store.Company) brief {
-	return brief{co.ID, co.Slug, co.Name, co.City, co.Website, co.Status, co.Claimed, co.Categories, c.pageURL(co.Slug)}
+	return brief{co.ID, co.Slug, co.Name, co.City, co.Website, co.Instagram, co.Status, co.Claimed, co.Categories, c.pageURL(co.Slug)}
 }
 
 func (c *client) pageURL(slug string) string { return c.base + "/companies/" + slug }
@@ -216,14 +218,32 @@ func host(site string) string {
 	return s
 }
 
+// instagramName — ник из ссылки на профиль или из «@ник»; не похоже на ник — пусто.
+func instagramName(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if i := strings.Index(v, "instagram.com/"); i >= 0 {
+		v = v[i+len("instagram.com/"):]
+		if j := strings.IndexAny(v, "/?#"); j >= 0 {
+			v = v[:j]
+		}
+	}
+	v = strings.TrimPrefix(v, "@")
+	if v == "" || strings.ContainsAny(v, " /:") {
+		return ""
+	}
+	return v
+}
+
 func matches(co store.Company, query string) bool {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
 		return true
 	}
 	h := host(query)
+	ig := instagramName(query)
 	return strings.Contains(strings.ToLower(co.Name), q) || strings.Contains(co.Slug, q) ||
-		(h != "" && host(co.Website) != "" && strings.Contains(host(co.Website), h))
+		(ig != "" && co.Instagram == ig) ||
+		(!strings.Contains(q, "instagram.com") && h != "" && host(co.Website) != "" && strings.Contains(host(co.Website), h))
 }
 
 // fields — поля карточки во входе инструментов. В update_company пустое поле
@@ -237,6 +257,7 @@ type fields struct {
 	Email       string   `json:"email,omitempty" jsonschema:"общая рабочая почта компании; сюда уходят заявки клиентов"`
 	Phone       string   `json:"phone,omitempty" jsonschema:"телефон компании с её сайта"`
 	Telegram    string   `json:"telegram,omitempty" jsonschema:"Telegram компании без @"`
+	Instagram   string   `json:"instagram,omitempty" jsonschema:"Instagram компании: ник без @ или ссылка на профиль"`
 	FoundedYear *int     `json:"foundedYear,omitempty" jsonschema:"год основания"`
 	Categories  []string `json:"categories,omitempty" jsonschema:"slug услуг из инструмента categories, хотя бы одна"`
 }
@@ -255,6 +276,7 @@ func (f fields) merge(co *store.Company) {
 	set(&co.Email, f.Email)
 	set(&co.Phone, f.Phone)
 	set(&co.Telegram, f.Telegram)
+	set(&co.Instagram, f.Instagram)
 	if f.FoundedYear != nil {
 		co.FoundedYear = f.FoundedYear
 	}
@@ -264,7 +286,7 @@ func (f fields) merge(co *store.Company) {
 }
 
 type findInput struct {
-	Query string `json:"query,omitempty" jsonschema:"часть названия, slug или адрес сайта; пусто — все карточки"`
+	Query string `json:"query,omitempty" jsonschema:"часть названия, slug, адрес сайта, ник или ссылка на Instagram; пусто — все карточки"`
 }
 
 type slugInput struct {
@@ -273,13 +295,13 @@ type slugInput struct {
 
 type createInput struct {
 	fields
-	AllowDuplicate bool `json:"allowDuplicate,omitempty" jsonschema:"создать, даже если нашлась карточка с тем же названием или сайтом"`
+	AllowDuplicate bool `json:"allowDuplicate,omitempty" jsonschema:"создать, даже если нашлась карточка с тем же названием, сайтом или Instagram"`
 }
 
 type updateInput struct {
 	Slug string `json:"slug" jsonschema:"slug карточки"`
 	fields
-	Clear []string `json:"clear,omitempty" jsonschema:"поля, которые нужно очистить: website, email, phone, telegram, foundedYear"`
+	Clear []string `json:"clear,omitempty" jsonschema:"поля, которые нужно очистить: website, email, phone, telegram, instagram, foundedYear"`
 }
 
 func result(v any) (*mcp.CallToolResult, any, error) {
@@ -307,7 +329,7 @@ func (c *client) register(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "find_companies",
-		Description: "Ищет карточки любого статуса (published, pending, rejected) по названию, slug или сайту. " +
+		Description: "Ищет карточки любого статуса (published, pending, rejected) по названию, slug, сайту или Instagram. " +
 			"claimed=false — у карточки нет представителя, на сайте она помечена «Не подтверждена компанией».",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in findInput) (*mcp.CallToolResult, any, error) {
@@ -339,8 +361,8 @@ func (c *client) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_company",
 		Description: "Заводит карточку компании без представителя. Обязательны name, tagline, description, city, " +
-			"categories и хотя бы один контакт (website, email, phone или telegram). Карточка сразу появляется в каталоге " +
-			"с меткой «Не подтверждена компанией». Если нашлась карточка с тем же названием или сайтом, вернёт ошибку со списком.",
+			"categories и хотя бы один контакт (website, email, phone, telegram или instagram). Карточка сразу появляется в каталоге " +
+			"с меткой «Не подтверждена компанией». Если нашлась карточка с тем же названием, сайтом или Instagram, вернёт ошибку со списком.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in createInput) (*mcp.CallToolResult, any, error) {
 		c.creating.Lock()
 		defer c.creating.Unlock()
@@ -353,8 +375,9 @@ func (c *client) register(s *mcp.Server) {
 			for _, co := range all {
 				sameName := strings.EqualFold(strings.TrimSpace(co.Name), strings.TrimSpace(in.Name))
 				sameSite := host(in.Website) != "" && host(co.Website) == host(in.Website)
-				if sameName || sameSite {
-					dups = append(dups, fmt.Sprintf("%s (slug %s, %s, %s)", co.Name, co.Slug, co.Website, co.Status))
+				sameInstagram := instagramName(in.Instagram) != "" && co.Instagram == instagramName(in.Instagram)
+				if sameName || sameSite || sameInstagram {
+					dups = append(dups, fmt.Sprintf("%s (slug %s, сайт %q, instagram %q, %s)", co.Name, co.Slug, co.Website, co.Instagram, co.Status))
 				}
 			}
 			if len(dups) > 0 {
@@ -390,6 +413,8 @@ func (c *client) register(s *mcp.Server) {
 				co.Phone = ""
 			case "telegram":
 				co.Telegram = ""
+			case "instagram":
+				co.Instagram = ""
 			case "foundedYear":
 				co.FoundedYear = nil
 			default:
@@ -415,6 +440,7 @@ type companyBody struct {
 	Email       string   `json:"email"`
 	Phone       string   `json:"phone"`
 	Telegram    string   `json:"telegram"`
+	Instagram   string   `json:"instagram"`
 	FoundedYear *int     `json:"foundedYear"`
 	Categories  []string `json:"categories"`
 }
@@ -424,9 +450,9 @@ func toBody(f fields) companyBody {
 	if cats == nil {
 		cats = []string{}
 	}
-	return companyBody{f.Name, f.Tagline, f.Description, f.City, f.Website, f.Email, f.Phone, f.Telegram, f.FoundedYear, cats}
+	return companyBody{f.Name, f.Tagline, f.Description, f.City, f.Website, f.Email, f.Phone, f.Telegram, f.Instagram, f.FoundedYear, cats}
 }
 
 func fieldsOf(co *store.Company) fields {
-	return fields{co.Name, co.Tagline, co.Description, co.City, co.Website, co.Email, co.Phone, co.Telegram, co.FoundedYear, co.Categories}
+	return fields{co.Name, co.Tagline, co.Description, co.City, co.Website, co.Email, co.Phone, co.Telegram, co.Instagram, co.FoundedYear, co.Categories}
 }
