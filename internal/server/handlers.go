@@ -96,6 +96,81 @@ func (s *Server) login(r *http.Request, _ *store.User) (any, error) {
 	return u, s.startSession(r, u)
 }
 
+// forgotPassword отправляет ссылку для сброса пароля. Ответ всегда один и тот же,
+// чтобы по нему нельзя было узнать, есть ли аккаунт с такой почтой.
+func (s *Server) forgotPassword(r *http.Request, _ *store.User) (any, error) {
+	var in struct{ Email string }
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	if err := s.throttle(r, "forgot", 5, time.Hour); err != nil {
+		return nil, err
+	}
+	addr, err := email(in.Email)
+	if err != nil {
+		return nil, err
+	}
+	ok := map[string]bool{"ok": true}
+	// Не больше трёх писем в час на один адрес, с каких бы IP ни просили: не даём завалить чужой ящик.
+	if !s.limit.allow("forgot-email|"+addr, 3, time.Hour) {
+		return ok, nil
+	}
+	u, err := s.Store.UserByEmail(r.Context(), addr)
+	if errors.Is(err, store.ErrNotFound) {
+		return ok, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	token, err := s.Store.CreatePasswordReset(r.Context(), u.ID)
+	if err != nil {
+		return nil, err
+	}
+	// В ссылке токен после #: эта часть адреса не уходит на сервер и не попадает в логи прокси.
+	link := s.BaseURL + "/reset#" + token
+	if !s.Mailer.Enabled() {
+		slog.Info("почта выключена, ссылка для сброса пароля", "email", addr, "link", link)
+		return ok, nil
+	}
+	go func() {
+		body := fmt.Sprintf("Здравствуйте, %s!\n\n"+
+			"Кто-то, скорее всего вы, попросил сбросить пароль в каталоге ИИ-компаний Казахстана.\n\n"+
+			"Чтобы задать новый пароль, откройте ссылку (действует %d минут, сработает один раз):\n%s\n\n"+
+			"Если вы не просили сброс, просто удалите это письмо: пароль останется прежним.\n",
+			u.Name, int(store.PasswordResetTTL.Minutes()), link)
+		if err := s.Mailer.Send(addr, "", "Сброс пароля", body); err != nil {
+			slog.Error("письмо о сбросе пароля", "err", err)
+		}
+	}()
+	return ok, nil
+}
+
+// resetPassword ставит новый пароль по токену из письма и сразу входит.
+func (s *Server) resetPassword(r *http.Request, _ *store.User) (any, error) {
+	var in struct{ Token, Password string }
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	if err := s.throttle(r, "reset", 10, 10*time.Minute); err != nil {
+		return nil, err
+	}
+	if err := auth.ValidatePassword(in.Password); err != nil {
+		return nil, fail(http.StatusBadRequest, "%s", err)
+	}
+	hash, err := auth.HashPassword(in.Password)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.Store.ResetPassword(r.Context(), strings.TrimSpace(in.Token), hash)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, fail(http.StatusBadRequest, "ссылка устарела или уже использована — запросите новую")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return u, s.startSession(r, u)
+}
+
 func (s *Server) startSession(r *http.Request, u *store.User) error {
 	token, expires, err := s.Store.CreateSession(r.Context(), u.ID)
 	if err != nil {

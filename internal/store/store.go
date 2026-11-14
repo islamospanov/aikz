@@ -26,6 +26,9 @@ const (
 	StatusRejected  = "rejected"
 
 	sessionTTL = 30 * 24 * time.Hour
+
+	// PasswordResetTTL — сколько действует ссылка из письма о сбросе пароля.
+	PasswordResetTTL = time.Hour
 )
 
 type Store struct{ db *pgxpool.Pool }
@@ -101,9 +104,63 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
+// PurgeSessions удаляет истёкшие сессии и ссылки сброса пароля.
 func (s *Store) PurgeSessions(ctx context.Context) error {
 	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= now()`)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `DELETE FROM password_resets WHERE expires_at <= now()`)
 	return err
+}
+
+// CreatePasswordReset выдаёт токен для ссылки сброса пароля. Действует только
+// последняя ссылка: прежние токены пользователя удаляются.
+func (s *Store) CreatePasswordReset(ctx context.Context, userID int64) (string, error) {
+	token := auth.NewToken()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM password_resets WHERE user_id = $1`, userID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`,
+		auth.TokenHash(token), userID, time.Now().Add(PasswordResetTTL)); err != nil {
+		return "", err
+	}
+	return token, tx.Commit(ctx)
+}
+
+// ResetPassword гасит токен и ставит новый пароль. Все сессии пользователя
+// закрываются: если пароль сбрасывают из-за взлома, чужой вход не переживёт сброс.
+// Неизвестный, использованный или истёкший токен — ErrNotFound.
+func (s *Store) ResetPassword(ctx context.Context, token, hash string) (*User, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	// DELETE … RETURNING гасит токен атомарно: две вкладки с одной ссылкой не сбросят пароль дважды.
+	u := &User{}
+	err = tx.QueryRow(ctx, `DELETE FROM password_resets WHERE token_hash = $1 AND expires_at > now() RETURNING user_id`,
+		auth.TokenHash(token)).Scan(&u.ID)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	err = tx.QueryRow(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING email, name, role`, u.ID, hash).
+		Scan(&u.Email, &u.Name, &u.Role)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, u.ID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM password_resets WHERE user_id = $1`, u.ID); err != nil {
+		return nil, err
+	}
+	return u, tx.Commit(ctx)
 }
 
 // ---------- категории ----------

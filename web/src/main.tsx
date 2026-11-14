@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, useAct, useMe } from "./api";
 import { Admin } from "./pages/Admin";
-import { Auth } from "./pages/Auth";
+import { Auth, Forgot, Reset } from "./pages/Auth";
 import { Cabinet } from "./pages/Cabinet";
 import { CompanyForm } from "./pages/CompanyForm";
 import { CompanyPage } from "./pages/CompanyPage";
@@ -90,6 +90,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/companies/:slug/edit" element={<CompanyForm />} />
             <Route path="/add" element={<CompanyForm />} />
             <Route path="/login" element={<Auth />} />
+            <Route path="/forgot" element={<Forgot />} />
+            <Route path="/reset" element={<Reset />} />
             <Route path="/cabinet" element={<Cabinet />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="*" element={<NotFound />} />

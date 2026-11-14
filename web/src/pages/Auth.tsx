@@ -1,5 +1,5 @@
-import { type FormEvent, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { type FormEvent, useEffect, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, useAct, useMe } from "../api";
 import { Field } from "../ui";
 
@@ -64,6 +64,11 @@ export function Auth() {
         <button className="btn" disabled={act.busy}>
           {isNew ? "Зарегистрироваться" : "Войти"}
         </button>
+        {!isNew && (
+          <p className="center">
+            <Link to="/forgot">Забыли пароль?</Link>
+          </p>
+        )}
       </form>
       <p className="center">
         {isNew ? "Уже есть аккаунт?" : "Ещё нет аккаунта?"}{" "}
@@ -71,6 +76,103 @@ export function Auth() {
           {isNew ? "Войти" : "Зарегистрироваться"}
         </button>
       </p>
+    </div>
+  );
+}
+
+/** Запрос письма со ссылкой для сброса пароля. */
+export function Forgot() {
+  const act = useAct();
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await act.run(() => api("POST", "/auth/forgot", { email }))) setSent(true);
+  };
+
+  return (
+    <div className="wrap tiny page">
+      <h1>Сброс пароля</h1>
+      {sent ? (
+        <div className="card form">
+          <p className="success" role="status">
+            Если аккаунт с почтой {email} есть, мы отправили на неё ссылку для сброса пароля. Ссылка действует час.
+          </p>
+          <p className="muted">Письма нет несколько минут — проверьте папку «Спам».</p>
+        </div>
+      ) : (
+        <form className="card form" onSubmit={submit}>
+          <Field label="Почта" hint="Пришлём ссылку, по которой можно задать новый пароль">
+            <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          {act.error && (
+            <p className="error" role="alert">
+              {act.error}
+            </p>
+          )}
+          <button className="btn" disabled={act.busy}>
+            Отправить ссылку
+          </button>
+        </form>
+      )}
+      <p className="center">
+        <Link to="/login">Вернуться ко входу</Link>
+      </p>
+    </div>
+  );
+}
+
+/** Новый пароль по ссылке из письма: /reset#токен. */
+export function Reset() {
+  const navigate = useNavigate();
+  const act = useAct();
+  // Токен читаем один раз и убираем из адресной строки, чтобы он не остался в истории.
+  const [token] = useState(() => window.location.hash.slice(1));
+  useEffect(() => {
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+  const [password, setPassword] = useState("");
+
+  if (!token) {
+    return (
+      <div className="wrap tiny page">
+        <h1>Ссылка неполная</h1>
+        <p>
+          Откройте ссылку из письма целиком или <Link to="/forgot">запросите новую</Link>.
+        </p>
+      </div>
+    );
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await act.run(() => api("POST", "/auth/reset", { token, password }))) navigate("/", { replace: true });
+  };
+
+  return (
+    <div className="wrap tiny page">
+      <h1>Новый пароль</h1>
+      <form className="card form" onSubmit={submit}>
+        <Field label="Новый пароль" hint="Не короче 8 символов. После смены все другие входы в аккаунт завершатся">
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </Field>
+        {act.error && (
+          <p className="error" role="alert">
+            {act.error} {act.error.includes("устарела") && <Link to="/forgot">Запросить новую</Link>}
+          </p>
+        )}
+        <button className="btn" disabled={act.busy}>
+          Сохранить и войти
+        </button>
+      </form>
     </div>
   );
 }

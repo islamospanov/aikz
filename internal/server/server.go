@@ -68,6 +68,8 @@ func (s *Server) routes() {
 	h("POST /api/auth/register", anyone, s.register)
 	h("POST /api/auth/login", anyone, s.login)
 	h("POST /api/auth/logout", anyone, s.logout)
+	h("POST /api/auth/forgot", anyone, s.forgotPassword)
+	h("POST /api/auth/reset", anyone, s.resetPassword)
 	h("GET /api/me", anyone, func(r *http.Request, u *store.User) (any, error) { return u, nil })
 
 	h("GET /api/catalog", anyone, s.catalog)
