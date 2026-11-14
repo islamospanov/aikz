@@ -1,0 +1,58 @@
+# Тесты на каждый push и PR. Push в main ещё и собирает образ
+# ghcr.io/islamospanov/aikz:main-<sha>-<unix time>; Flux в homelab берёт самый новый тег.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aikz
+          POSTGRES_PASSWORD: aikz
+          POSTGRES_DB: aikz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aikz"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test ./...
+        env:
+          AIKZ_TEST_DATABASE_URL: postgres://aikz:aikz@localhost:5432/aikz?sslmode=disable
+
+  image:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="ghcr.io/${GITHUB_REPOSITORY}:main-${GITHUB_SHA::7}-$(date +%s)"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$tag" .
+          docker push "$tag"
+          echo "Image: \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
