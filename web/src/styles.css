@@ -342,6 +342,13 @@ input[type="checkbox"] {
   border: 1px solid var(--danger);
   color: var(--danger);
 }
+.badge-unverified {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 600;
+  align-self: start;
+}
 .is-hidden {
   opacity: 0.5;
 }

@@ -46,6 +46,16 @@ export function Tags({ slugs, categories }: { slugs: string[]; categories?: Cate
   );
 }
 
+/** Карточку завёл администратор по открытым источникам, представителя у неё пока нет. */
+export function UnverifiedBadge({ company }: { company: Company }) {
+  if (company.claimed) return null;
+  return (
+    <span className="badge badge-unverified" title="Карточку составила редакция каталога по открытым источникам. Компания её пока не подтвердила.">
+      Не подтверждена компанией
+    </span>
+  );
+}
+
 export function CompanyCard({ company, categories }: { company: Company; categories?: Category[] }) {
   return (
     <Link className="card company-card" to={`/companies/${company.slug}`}>
@@ -59,6 +69,7 @@ export function CompanyCard({ company, categories }: { company: Company; categor
       <p>{company.tagline}</p>
       <Tags slugs={company.categories} categories={categories} />
       <Rating company={company} />
+      <UnverifiedBadge company={company} />
     </Link>
   );
 }

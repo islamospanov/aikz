@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "aikz": {
+      "command": "go",
+      "args": ["run", "./cmd/aikz-mcp"],
+      "env": {
+        "AIKZ_URL": "${AIKZ_URL:-http://localhost:8080}",
+        "AIKZ_ADMIN_EMAIL": "${AIKZ_ADMIN_EMAIL:-admin@example.com}",
+        "AIKZ_ADMIN_PASSWORD": "${AIKZ_ADMIN_PASSWORD:-adminadmin}"
+      }
+    }
+  }
+}

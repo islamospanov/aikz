@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { api, type Company, type Draft, formatDate, type Review, useAct, useCatalog, useMe, type User } from "../api";
-import { Avatar, Failure, Field, Loading, Rating, Stars, StatusBadge, Tags } from "../ui";
+import { Avatar, Failure, Field, Loading, Rating, Stars, StatusBadge, Tags, UnverifiedBadge } from "../ui";
 import { loginLink } from "./Auth";
 
 interface Detail {
@@ -62,6 +62,7 @@ export function CompanyPage() {
               <span>{c.city}</span>
               {c.foundedYear && <span>Работает с {c.foundedYear} года</span>}
               <Rating company={c} />
+              <UnverifiedBadge company={c} />
             </p>
           </div>
         </header>
