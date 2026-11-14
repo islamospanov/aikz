@@ -1,0 +1,105 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { type Category, type Company, type NewsItem, plural, timeAgo } from "./api";
+
+export function Stars({ value }: { value: number }) {
+  const full = Math.round(value);
+  return (
+    <span className="stars" role="img" aria-label={`Оценка ${value.toFixed(1)} из 5`}>
+      {"★".repeat(full)}
+      <span className="stars-off">{"★".repeat(5 - full)}</span>
+    </span>
+  );
+}
+
+export function Rating({ company }: { company: Company }) {
+  if (company.reviews === 0) return <span className="muted">Отзывов пока нет</span>;
+  return (
+    <span className="rating">
+      <Stars value={company.rating} /> <b>{company.rating.toFixed(1)}</b>
+      <span className="muted"> · {plural(company.reviews, "отзыв", "отзыва", "отзывов")}</span>
+    </span>
+  );
+}
+
+/** Квадрат с первой буквой названия; цвет зависит от названия и не меняется. */
+export function Avatar({ name, large }: { name: string; large?: boolean }) {
+  const clean = name.replace(/^Демо:\s*/, "");
+  let hue = 0;
+  for (const ch of clean) hue = (hue * 31 + ch.codePointAt(0)!) % 360;
+  return (
+    <span className={large ? "avatar avatar-lg" : "avatar"} style={{ background: `oklch(0.55 0.11 ${hue})` }} aria-hidden>
+      {clean.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+export function Tags({ slugs, categories }: { slugs: string[]; categories?: Category[] }) {
+  return (
+    <span className="tags">
+      {slugs.map((s) => (
+        <span className="tag" key={s}>
+          {categories?.find((c) => c.slug === s)?.name ?? s}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function CompanyCard({ company, categories }: { company: Company; categories?: Category[] }) {
+  return (
+    <Link className="card company-card" to={`/companies/${company.slug}`}>
+      <div className="company-card-head">
+        <Avatar name={company.name} />
+        <div>
+          <h3>{company.name}</h3>
+          <span className="muted">{company.city}</span>
+        </div>
+      </div>
+      <p>{company.tagline}</p>
+      <Tags slugs={company.categories} categories={categories} />
+      <Rating company={company} />
+    </Link>
+  );
+}
+
+export function NewsRow({ item, action }: { item: NewsItem; action?: ReactNode }) {
+  return (
+    <article className={item.hidden ? "news-row is-hidden" : "news-row"}>
+      <div className="news-meta">
+        <span>{item.source}</span> · <time dateTime={item.publishedAt}>{timeAgo(item.publishedAt)}</time>
+        {action}
+      </div>
+      <h3>
+        <a href={item.url} target="_blank" rel="noopener noreferrer">
+          {item.title}
+        </a>
+      </h3>
+      {item.summary && <p>{item.summary}</p>}
+    </article>
+  );
+}
+
+export const StatusBadge = ({ status }: { status: Company["status"] }) => (
+  <span className={`badge badge-${status}`}>
+    {{ pending: "На модерации", published: "Опубликована", rejected: "Отклонена" }[status]}
+  </span>
+);
+
+export const Loading = () => <p className="muted pad">Загружаем…</p>;
+
+export const Failure = ({ error }: { error: unknown }) => (
+  <p className="error pad" role="alert">
+    {error instanceof Error ? error.message : "Не удалось загрузить"}
+  </p>
+);
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}

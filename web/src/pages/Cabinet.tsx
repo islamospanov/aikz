@@ -1,0 +1,98 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, Navigate } from "react-router-dom";
+import { api, type Company, formatDate, type ServiceRequest, useMe } from "../api";
+import { Failure, Loading, Rating, StatusBadge } from "../ui";
+import { loginLink } from "./Auth";
+
+interface CabinetData {
+  companies: Company[];
+  inbox: ServiceRequest[];
+  sent: ServiceRequest[];
+}
+
+export function RequestList({ items, incoming }: { items: ServiceRequest[]; incoming: boolean }) {
+  return (
+    <div className="stack">
+      {items.map((r) => (
+        <article className="card request" key={r.id}>
+          <div className="request-head">
+            <Link to={`/companies/${r.companySlug}`}>{r.companyName}</Link>
+            <time className="muted">{formatDate(r.createdAt)}</time>
+          </div>
+          {incoming && (
+            <p>
+              <b>{r.name}</b> · {r.contact}
+            </p>
+          )}
+          <p className="pre">{r.message}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export function Cabinet() {
+  const me = useMe();
+  const cabinet = useQuery({
+    queryKey: ["my"],
+    queryFn: () => api<CabinetData>("GET", "/my"),
+    enabled: Boolean(me.data),
+  });
+  if (me.isPending) return <Loading />;
+  if (!me.data) return <Navigate to={loginLink("/cabinet")} replace />;
+  if (cabinet.isPending) return <Loading />;
+  if (cabinet.isError) return <Failure error={cabinet.error} />;
+  const { companies, inbox, sent } = cabinet.data;
+
+  return (
+    <div className="wrap narrow page">
+      <h1>Кабинет</h1>
+      <p className="lead">{me.data.name} · {me.data.email}</p>
+
+      <h2 className="section-title">Мои компании</h2>
+      {companies.length === 0 ? (
+        <p className="muted">
+          Вы пока не представляете ни одну компанию. <Link to="/add">Добавить компанию</Link> или найти свою в каталоге
+          и нажать «Это ваша компания?».
+        </p>
+      ) : (
+        <div className="stack">
+          {companies.map((c) => (
+            <div className="card row between" key={c.id}>
+              <div>
+                <Link to={`/companies/${c.slug}`}>
+                  <b>{c.name}</b>
+                </Link>{" "}
+                <StatusBadge status={c.status} />
+                <div>
+                  <Rating company={c} />
+                </div>
+              </div>
+              <Link className="btn btn-ghost btn-small" to={`/companies/${c.slug}/edit`}>
+                Редактировать
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {companies.length > 0 && (
+        <>
+          <h2 className="section-title">
+            Заявки клиентов<span className="count">{inbox.length}</span>
+          </h2>
+          {inbox.length === 0 ? <p className="muted">Заявок пока нет.</p> : <RequestList items={inbox} incoming />}
+        </>
+      )}
+
+      <h2 className="section-title">Мои заявки</h2>
+      {sent.length === 0 ? (
+        <p className="muted">
+          Вы ещё не обращались к компаниям. <Link to="/">Выбрать в каталоге</Link>
+        </p>
+      ) : (
+        <RequestList items={sent} incoming={false} />
+      )}
+    </div>
+  );
+}

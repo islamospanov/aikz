@@ -1,0 +1,155 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+  role: "user" | "admin";
+}
+
+export interface Category {
+  slug: string;
+  name: string;
+}
+
+export interface Company {
+  id: number;
+  slug: string;
+  name: string;
+  tagline: string;
+  description: string;
+  city: string;
+  website: string;
+  email: string;
+  phone: string;
+  telegram: string;
+  foundedYear: number | null;
+  status: "pending" | "published" | "rejected";
+  claimed: boolean;
+  categories: string[];
+  rating: number;
+  reviews: number;
+}
+
+export interface Review {
+  id: number;
+  companyName: string;
+  companySlug: string;
+  author: string;
+  rating: number;
+  body: string;
+  verified: boolean;
+  hidden: boolean;
+  reply: string;
+  createdAt: string;
+  mine: boolean;
+}
+
+export interface ServiceRequest {
+  id: number;
+  companyName: string;
+  companySlug: string;
+  name: string;
+  contact: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface Claim {
+  id: number;
+  companyName: string;
+  companySlug: string;
+  userName: string;
+  userEmail: string;
+  comment: string;
+}
+
+export interface Source {
+  id: number;
+  name: string;
+  url: string;
+  topical: boolean;
+}
+
+export interface NewsItem {
+  id: number;
+  source: string;
+  url: string;
+  title: string;
+  summary: string;
+  publishedAt: string;
+  hidden: boolean;
+}
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch("/api" + path, {
+      method,
+      credentials: "same-origin",
+      // Сервер принимает изменения только как JSON, даже без тела.
+      headers: method === "GET" ? undefined : { "Content-Type": "application/json" },
+      body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+    });
+  } catch {
+    throw new Error("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const text: string = data?.error ?? "Что-то сломалось, попробуйте позже";
+    throw new Error(text.charAt(0).toUpperCase() + text.slice(1));
+  }
+  return data as T;
+}
+
+export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<User | null>("GET", "/me"), staleTime: 60_000 });
+
+export const useCatalog = () =>
+  useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => api<{ categories: Category[]; cities: string[] }>("GET", "/catalog"),
+    staleTime: 5 * 60_000,
+  });
+
+/** Действие, меняющее данные: после успеха все загруженные данные обновляются. */
+export function useAct() {
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      await qc.invalidateQueries();
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { run, error, busy };
+}
+
+const dateFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
+
+const rel = new Intl.RelativeTimeFormat("ru-RU", { numeric: "auto" });
+export function timeAgo(iso: string) {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (min < 60) return rel.format(-Math.max(min, 1), "minute");
+  if (min < 24 * 60) return rel.format(-Math.round(min / 60), "hour");
+  if (min < 7 * 24 * 60) return rel.format(-Math.round(min / 1440), "day");
+  return formatDate(iso);
+}
+
+export function plural(n: number, one: string, few: string, many: string) {
+  const d = n % 10;
+  const h = n % 100;
+  if (d === 1 && h !== 11) return `${n} ${one}`;
+  if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
