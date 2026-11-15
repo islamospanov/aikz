@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	DefaultModel = "claude-opus-5-5"
+	DefaultModel = "claude-haiku-5-5"
 
 	maxAge       = 7 * 24 * time.Hour // старше — не берём
 	maxPerSource = 25                 // новых статей с источника за один обход

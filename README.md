@@ -36,7 +36,7 @@
 | `AIKZ_WEB_DIR` | собранный фронт, по умолчанию `web/dist` |
 | `AIKZ_ADMIN_EMAIL`, `AIKZ_ADMIN_PASSWORD` | администратор: создаётся или обновляется при старте |
 | `ANTHROPIC_API_KEY` | ключ Claude API для резюме новостей. Без него лента работает на ключевых словах |
-| `AIKZ_MODEL` | модель для резюме, по умолчанию `claude-opus-5-5` |
+| `AIKZ_MODEL` | модель для резюме, по умолчанию `claude-haiku-5-5` |
 | `AIKZ_NEWS_INTERVAL` | как часто обходить источники, по умолчанию `30m`; `off` — не обходить |
 | `AIKZ_SMTP_ADDR`, `AIKZ_SMTP_USER`, `AIKZ_SMTP_PASSWORD`, `AIKZ_SMTP_FROM` | почта для писем о заявках, подтверждения почты, сброса пароля и модерации. Без них письма только пишутся в лог |
 | `AIKZ_TRUST_PROXY` | `1` — брать адрес клиента из `CF-Connecting-IP` / `X-Forwarded-For` (за Cloudflare Tunnel) |
