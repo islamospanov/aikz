@@ -94,7 +94,9 @@ type apiError struct {
 	msg  string
 }
 
-func (e *apiError) Error() string { return fmt.Sprintf("сайт ответил %d: %s", e.code, e.msg) }
+func (e *apiError) Error() string {
+	return fmt.Sprintf("сайт ответил %d: %s", e.code, e.msg)
+}
 
 // call выполняет запрос от имени администратора. Входит при первом запросе
 // и ещё раз, если сессия истекла.
