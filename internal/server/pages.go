@@ -115,7 +115,7 @@ func (s *Server) publicPage(r *http.Request, lang, path string) (*page, error) {
 // catalogPage — главная, страница услуги (/services/<slug>) или города (/cities/<slug>).
 func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err error) {
 	ctx, q := r.Context(), r.URL.Query()
-	f := store.CompanyFilter{Status: store.StatusPublished, Query: strings.TrimSpace(q.Get("q")), City: q.Get("city")}
+	f := store.CompanyFilter{Status: store.StatusPublished, Query: strings.TrimSpace(q.Get("q")), City: q.Get("city"), Lang: p.Lang}
 	switch kind {
 	case "services":
 		i := -1
@@ -178,11 +178,12 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 }
 
 func (s *Server) companyPage(ctx context.Context, p *page, slug string) error {
-	c, err := s.Store.Company(ctx, store.CompanyFilter{Slug: slug, Status: store.StatusPublished})
+	c, err := s.Store.Company(ctx, store.CompanyFilter{Slug: slug, Status: store.StatusPublished, Lang: p.Lang})
 	if err != nil {
 		return err
 	}
 	p.Company = c
+	tagline := c.Shown().Tagline
 	if p.Reviews, err = s.Store.CompanyReviews(ctx, c.ID); err != nil {
 		return err
 	}
@@ -192,7 +193,7 @@ func (s *Server) companyPage(ctx context.Context, p *page, slug string) error {
 		}
 	}
 	p.Title = p.t("%s — услуги ИИ, отзывы и контакты", c.Name)
-	p.Description = c.Tagline
+	p.Description = tagline
 	if c.City != "" {
 		p.Description += ". " + p.CityName(c.City)
 	}
@@ -201,7 +202,7 @@ func (s *Server) companyPage(ctx context.Context, p *page, slug string) error {
 		{[]any{"company", c.Slug}, ld{"company": c, "reviews": p.Reviews, "canManage": false, "draft": nil}},
 	}
 
-	org := ld{"@type": "Organization", "@id": p.URL + "#company", "name": c.Name, "description": c.Tagline, "mainEntityOfPage": p.URL}
+	org := ld{"@type": "Organization", "@id": p.URL + "#company", "name": c.Name, "description": tagline, "mainEntityOfPage": p.URL}
 	set := func(key, v string) {
 		if v != "" {
 			org[key] = v

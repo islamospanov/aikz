@@ -44,7 +44,7 @@
 <h2 class="section-title">{{t "Компании"}} <span class="count">{{len .Companies}}</span></h2>
 <div class="grid">{{range .Companies}}
 <a class="card company-card" href="{{base}}/companies/{{.Slug}}"><h3>{{.Name}}</h3><span class="muted">{{$p.CityName .City}}</span>
-<p>{{.Tagline}}</p>
+<p>{{.Shown.Tagline}}</p>
 <span class="tags">{{range .Categories}}<span class="tag">{{$p.ServiceName .}}</span> {{end}}</span>
 {{template "rating" .}}{{if not .Claimed}} <span class="badge badge-unverified">{{t "Не подтверждена компанией"}}</span>{{end}}</a>
 {{else}}<p>{{t "Компаний пока нет."}} <a href="{{base}}/add">{{t "Добавить первую"}}</a></p>{{end}}</div>
@@ -62,7 +62,7 @@
 <div class="wrap page company"><div>
 <header class="company-head"><div>
 <h1>{{.Name}}</h1>
-<p class="lead">{{.Tagline}}</p>
+<p class="lead">{{.Shown.Tagline}}</p>
 <p class="company-facts">{{with $p.City}}<a href="{{base}}/cities/{{.Slug}}">{{.Label}}</a>{{end}}
 {{with .FoundedYear}}<span>{{t "Работает с %d года" (year .)}}</span>{{end}}
 {{template "rating" .}}
@@ -70,8 +70,8 @@
 <span>{{t "Обновлено %s" (date .UpdatedAt)}}</span></p>
 </div></header>
 <span class="tags">{{range .Categories}}<a class="tag" href="{{base}}/services/{{.}}">{{$p.ServiceName .}}</a> {{end}}</span>
-<section class="prose">{{range lines .Description}}<p>{{.}}</p>
-{{end}}</section>
+<section class="prose">{{range lines .Shown.Description}}<p>{{.}}</p>
+{{end}}{{if .Translation}}<p class="muted translated">{{t "Переведено автоматически."}}</p>{{end}}</section>
 <section class="contacts">
 {{with .Website}}<a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a>
 {{end}}{{with .Email}}<a href="mailto:{{.}}">{{.}}</a>

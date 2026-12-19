@@ -76,7 +76,7 @@ export function CompanyCard({ company, categories }: { company: Company; categor
           <span className="muted">{cities?.find((c) => c.name === company.city)?.label ?? company.city}</span>
         </div>
       </div>
-      <p>{company.tagline}</p>
+      <p>{(company.translation ?? company).tagline}</p>
       <Tags slugs={company.categories} categories={categories} />
       <Rating company={company} />
       <UnverifiedBadge company={company} />

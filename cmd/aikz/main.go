@@ -18,6 +18,7 @@ import (
 	"aikz/internal/seed"
 	"aikz/internal/server"
 	"aikz/internal/store"
+	"aikz/internal/translate"
 )
 
 func env(key, def string) string {
@@ -73,6 +74,14 @@ func run() error {
 		if err := seed.Demo(ctx, st); err != nil {
 			return err
 		}
+	}
+
+	// Автоперевод карточек. Доступ к Claude API — по ключу или через federation (токен пода,
+	// без ключа); переменные ANTHROPIC_* читает сам SDK.
+	if os.Getenv("ANTHROPIC_API_KEY") != "" || os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != "" {
+		go translate.NewWorker(st, translate.NewClaude(os.Getenv("AIKZ_MODEL"))).Run(ctx, 30*time.Second)
+	} else {
+		slog.Warn("нет доступа к Claude API (ANTHROPIC_API_KEY или ANTHROPIC_FEDERATION_RULE_ID): карточки не переводятся")
 	}
 
 	addr := env("AIKZ_ADDR", ":8080")

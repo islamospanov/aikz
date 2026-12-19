@@ -567,6 +567,9 @@ input[type="checkbox"] {
   max-width: 68ch;
   overflow-wrap: anywhere;
 }
+.translated {
+  font-size: 0.9rem;
+}
 .contacts {
   display: flex;
   flex-wrap: wrap;

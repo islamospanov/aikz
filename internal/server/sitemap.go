@@ -72,7 +72,7 @@ func (s *Server) listed(r *http.Request) (*catalogData, []store.Company, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	companies, err := s.Store.Companies(r.Context(), store.CompanyFilter{Status: store.StatusPublished})
+	companies, err := s.Store.Companies(r.Context(), store.CompanyFilter{Status: store.StatusPublished, Lang: i18n.RU})
 	cat.Categories = slices.DeleteFunc(cat.Categories, func(c store.Category) bool {
 		return !slices.ContainsFunc(companies, func(co store.Company) bool { return slices.Contains(co.Categories, c.Slug) })
 	})
@@ -106,7 +106,7 @@ func (s *Server) llms(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString("\n## Компании\n\n")
 	for _, c := range companies {
-		link(c.Name, "/companies/"+c.Slug, strings.Trim(c.City+". "+c.Tagline, ". "))
+		link(c.Name, "/companies/"+c.Slug, strings.Trim(c.City+". "+c.Shown().Tagline, ". "))
 	}
 	b.WriteString("\n## Вопросы и ответы\n\n")
 	for _, f := range faq[i18n.RU] {

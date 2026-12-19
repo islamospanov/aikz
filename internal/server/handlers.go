@@ -303,6 +303,7 @@ func (s *Server) listCompanies(r *http.Request, _ *store.User) (any, error) {
 		Query:    strings.TrimSpace(q.Get("q")),
 		Category: q.Get("category"),
 		City:     q.Get("city"),
+		Lang:     lang(r),
 	})
 }
 
@@ -311,7 +312,7 @@ func canManage(u *store.User, c *store.Company) bool {
 }
 
 func (s *Server) getCompany(r *http.Request, u *store.User) (any, error) {
-	c, err := s.Store.Company(r.Context(), store.CompanyFilter{Slug: r.PathValue("slug")})
+	c, err := s.Store.Company(r.Context(), store.CompanyFilter{Slug: r.PathValue("slug"), Lang: lang(r)})
 	if err != nil {
 		return nil, err
 	}

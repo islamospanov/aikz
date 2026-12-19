@@ -260,6 +260,11 @@ type Company struct {
 	Name        string `json:"name"`
 	Tagline     string `json:"tagline"`
 	Description string `json:"description"`
+	// TextLang — язык Tagline и Description; пусто, если ещё не определён.
+	TextLang string `json:"textLang,omitempty"`
+	// Translation — автоперевод на язык из CompanyFilter.Lang. Отдельно от оригинала,
+	// чтобы перевод не попал в форму правки и не сохранился вместо него.
+	Translation *Text  `json:"translation,omitempty"`
 	City        string `json:"city"`
 	Website     string `json:"website"`
 	Email       string `json:"email"`
@@ -282,6 +287,14 @@ type Company struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
+// Shown — текст для читателя: перевод, а без него оригинал.
+func (c *Company) Shown() Text {
+	if c.Translation != nil {
+		return *c.Translation
+	}
+	return Text{c.Tagline, c.Description}
+}
+
 // CompanyFilter — пустые поля не участвуют в отборе.
 type CompanyFilter struct {
 	Status   string
@@ -291,6 +304,7 @@ type CompanyFilter struct {
 	Slug     string
 	ID       int64
 	OwnerID  int64
+	Lang     string // на какой язык нужен перевод; на отбор не влияет
 }
 
 func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, error) {
@@ -305,6 +319,8 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	}
 	if f.Query != "" {
 		add(`(c.name ILIKE '%' || ? || '%' OR c.tagline ILIKE '%' || ? || '%' OR c.description ILIKE '%' || ? || '%'
+			OR EXISTS (SELECT 1 FROM company_translations y WHERE y.company_id = c.id AND y.source = `+textSource+`
+				AND (y.tagline ILIKE '%' || ? || '%' OR y.description ILIKE '%' || ? || '%'))
 			OR EXISTS (SELECT 1 FROM company_categories x JOIN categories k ON k.slug = x.category_slug
 				WHERE x.company_id = c.id AND concat_ws(' ', k.name, k.name_kk, k.name_en, k.name_th, k.name_zh) ILIKE '%' || ? || '%'))`,
 			strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Query))
@@ -324,12 +340,15 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	if f.OwnerID != 0 {
 		add(`c.owner_id = ?`, f.OwnerID)
 	}
+	args = append(args, f.Lang)
 	q := `SELECT c.id, c.slug, c.name, c.tagline, c.description, c.city, c.website, c.email, c.phone, c.telegram,
 			c.instagram, c.founded_year, c.status, c.moderation_note, c.owner_id, c.created_at, c.updated_at,
 			ARRAY(SELECT category_slug FROM company_categories x WHERE x.company_id = c.id ORDER BY 1),
 			COALESCE((SELECT avg(rating)::float8 FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden), 0) AS rating,
-			(SELECT count(*) FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden) AS reviews
-		FROM companies c`
+			(SELECT count(*) FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden) AS reviews,
+			CASE WHEN c.translated_source = ` + textSource + ` THEN c.text_lang ELSE '' END, t.tagline, t.description
+		FROM companies c LEFT JOIN company_translations t
+			ON t.company_id = c.id AND t.source = ` + textSource + ` AND t.lang = $` + fmt.Sprint(len(args))
 	if len(where) > 0 {
 		q += ` WHERE ` + strings.Join(where, ` AND `)
 	}
@@ -342,11 +361,16 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	out := []Company{}
 	for rows.Next() {
 		var c Company
+		var tagline, description *string
 		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Tagline, &c.Description, &c.City, &c.Website, &c.Email, &c.Phone,
-			&c.Telegram, &c.Instagram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.UpdatedAt, &c.Categories, &c.Rating, &c.Reviews); err != nil {
+			&c.Telegram, &c.Instagram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.UpdatedAt, &c.Categories, &c.Rating, &c.Reviews,
+			&c.TextLang, &tagline, &description); err != nil {
 			return nil, err
 		}
 		c.Claimed = c.OwnerID != nil
+		if tagline != nil && description != nil {
+			c.Translation = &Text{*tagline, *description}
+		}
 		out = append(out, c)
 	}
 	return out, rows.Err()

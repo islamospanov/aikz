@@ -36,6 +36,10 @@ export interface Company {
   name: string;
   tagline: string;
   description: string;
+  /** Язык tagline и description, если уже определён. */
+  textLang?: string;
+  /** Автоперевод на язык страницы. Оригинал — в самих полях: их правит форма. */
+  translation?: { tagline: string; description: string };
   city: string;
   website: string;
   email: string;

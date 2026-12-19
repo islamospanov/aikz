@@ -52,6 +52,7 @@ export function CompanyPage() {
   // done — карточку только что подтвердили по приглашению; dropped — ссылка не подошла.
   const [invitePhase, setInvitePhase] = useState<"active" | "done" | "dropped">("active");
   const invite = invitePhase === "dropped" ? "" : storedInvite;
+  const [original, setOriginal] = useState(false);
   const { data: me } = useMe();
   const catalog = useCatalog();
   const detail = useQuery({ queryKey: ["company", slug], queryFn: () => api<Detail>("GET", `/companies/${slug}`) });
@@ -61,6 +62,8 @@ export function CompanyPage() {
   if (detail.isPending) return <Loading />;
   if (detail.isError) return <Failure error={detail.error} />;
   const { company: c, reviews, canManage, draft } = detail.data;
+  const text = (!original && c.translation) || c;
+  const textLang = text === c ? c.textLang : undefined;
   const mine = reviews.find((r) => r.mine);
   // Средняя кнопка мыши открывает ссылку в новой вкладке, но приходит как auxclick.
   const track = (channel: Channel) => ({
@@ -106,7 +109,9 @@ export function CompanyPage() {
           <Avatar name={c.name} large />
           <div>
             <h1>{c.name}</h1>
-            <p className="lead">{c.tagline}</p>
+            <p className="lead" lang={textLang}>
+              {text.tagline}
+            </p>
             <p className="company-facts">
               {city ? <Link to={`/cities/${city.slug}`}>{city.label}</Link> : <span>{c.city}</span>}
               {c.foundedYear && <span>{t("Работает с {year} года", { year: c.foundedYear })}</span>}
@@ -119,9 +124,19 @@ export function CompanyPage() {
         <Tags slugs={c.categories} categories={catalog.data?.categories} links />
 
         <section className="prose">
-          {c.description.split(/\n+/).map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
+          <div lang={textLang}>
+            {text.description.split(/\n+/).map((p, i) => (
+              <p key={i}>{p}</p>
+            ))}
+          </div>
+          {c.translation && (
+            <p className="muted translated">
+              {original ? t("Это оригинал.") : t("Переведено автоматически.")}{" "}
+              <button type="button" className="link" onClick={() => setOriginal(!original)}>
+                {original ? t("Показать перевод") : t("Показать оригинал")}
+              </button>
+            </p>
+          )}
         </section>
 
         <section className="contacts">
