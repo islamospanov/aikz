@@ -102,6 +102,8 @@ func (s *Server) routes() {
 	h("POST /api/admin/news/refresh", adminOnly, s.adminRefreshNews)
 
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	s.mux.HandleFunc("GET /sitemap.xml", s.sitemap)
+	s.mux.HandleFunc("GET /robots.txt", s.robots)
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "нет такого метода"})

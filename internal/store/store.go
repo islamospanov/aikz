@@ -344,6 +344,21 @@ func (s *Store) Company(ctx context.Context, f CompanyFilter) (*Company, error) 
 	return &list[0], nil
 }
 
+// CompanyPage — адрес страницы компании и когда карточку меняли.
+type CompanyPage struct {
+	Slug      string
+	UpdatedAt time.Time
+}
+
+// CompanyPages — страницы опубликованных компаний, для карты сайта.
+func (s *Store) CompanyPages(ctx context.Context) ([]CompanyPage, error) {
+	rows, err := s.db.Query(ctx, `SELECT slug, updated_at FROM companies WHERE status = 'published' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[CompanyPage])
+}
+
 // Cities — города опубликованных компаний, для фильтра.
 func (s *Store) Cities(ctx context.Context) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT city FROM companies WHERE status = 'published' AND city <> '' ORDER BY 1`)
