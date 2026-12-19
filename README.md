@@ -36,7 +36,8 @@
 | `AIKZ_BASE_URL` | внешний адрес: ссылки в письмах; при `https://` cookie ставится с флагом Secure |
 | `AIKZ_WEB_DIR` | собранный фронт, по умолчанию `web/dist` |
 | `AIKZ_ADMIN_EMAIL`, `AIKZ_ADMIN_PASSWORD` | администратор: создаётся или обновляется при старте |
-| `ANTHROPIC_API_KEY` | ключ Claude API для резюме новостей. Без него лента работает на ключевых словах |
+| `ANTHROPIC_API_KEY` | ключ Claude API для резюме новостей. Без него и без federation лента работает на ключевых словах |
+| `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE` | вход в Claude API без ключа, по токену пода Kubernetes ([workload identity federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/kubernetes)). Если задан `ANTHROPIC_API_KEY`, SDK возьмёт его |
 | `AIKZ_MODEL` | модель для резюме, по умолчанию `claude-haiku-5-5` |
 | `AIKZ_NEWS_INTERVAL` | как часто обходить источники, по умолчанию `30m`; `off` — не обходить |
 | `AIKZ_SMTP_ADDR`, `AIKZ_SMTP_USER`, `AIKZ_SMTP_PASSWORD`, `AIKZ_SMTP_FROM` | почта для писем о заявках, подтверждения почты, сброса пароля и модерации. Без них письма только пишутся в лог |

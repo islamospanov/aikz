@@ -76,12 +76,13 @@ func run() error {
 		}
 	}
 
-	// Лента новостей. Без ключа Claude API — отбор по ключевым словам и начало текста вместо резюме.
+	// Лента новостей. Вход в Claude API — по ключу или через federation (токен пода, без ключа);
+	// переменные ANTHROPIC_* читает сам SDK. Без доступа — отбор по ключевым словам и начало текста вместо резюме.
 	var sum news.Summarizer
-	if os.Getenv("ANTHROPIC_API_KEY") != "" {
+	if os.Getenv("ANTHROPIC_API_KEY") != "" || os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != "" {
 		sum = news.NewClaude(os.Getenv("AIKZ_MODEL"))
 	} else {
-		slog.Warn("ANTHROPIC_API_KEY не задан: новости без ИИ-резюме")
+		slog.Warn("нет доступа к Claude API (ANTHROPIC_API_KEY или ANTHROPIC_FEDERATION_RULE_ID): новости без ИИ-резюме")
 	}
 	fetcher := news.NewFetcher(st, sum)
 	if interval := env("AIKZ_NEWS_INTERVAL", "30m"); interval != "off" {

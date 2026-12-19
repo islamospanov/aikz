@@ -221,7 +221,7 @@ type Claude struct {
 	model string
 }
 
-// NewClaude берёт ключ из окружения (ANTHROPIC_API_KEY). Пустая model — DefaultModel.
+// NewClaude берёт доступ из окружения: ANTHROPIC_API_KEY или переменные federation. Пустая model — DefaultModel.
 func NewClaude(model string, opts ...option.RequestOption) *Claude {
 	if model == "" {
 		model = DefaultModel
