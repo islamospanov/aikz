@@ -16,7 +16,7 @@ import (
 	"aikz/internal/store"
 )
 
-const DefaultModel = "claude-opus-5-5"
+const DefaultModel = "claude-haiku-5-5"
 
 const system = `Ты переводишь карточки каталога ИИ-компаний Казахстана. Языки сайта: ru — русский, kk — казахский (кириллица), en — английский, th — тайский, zh — китайский (упрощённый).
 
@@ -78,21 +78,18 @@ func (c *Claude) Translate(ctx context.Context, company string, text store.Text)
 		return nil, err
 	}
 	// Потоком: пять языков длинного описания обычный запрос может не успеть отдать.
-	stream := c.api.Beta.Messages.NewStreaming(ctx, anthropic.BetaMessageNewParams{
+	stream := c.api.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
 		MaxTokens: 64000,
-		System:    []anthropic.BetaTextBlockParam{{Text: system}},
-		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(string(input)))},
-		OutputConfig: anthropic.BetaOutputConfigParam{
-			Effort: anthropic.BetaOutputConfigEffortMedium,
-			Format: anthropic.BetaJSONOutputFormatParam{Schema: schema},
+		System:    []anthropic.TextBlockParam{{Text: system}},
+		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(string(input)))},
+		OutputConfig: anthropic.OutputConfigParam{
+			Effort: anthropic.OutputConfigEffortMedium,
+			Format: anthropic.JSONOutputFormatParam{Schema: schema},
 		},
-		// Если фильтр модели ошибочно отклонит текст, API сам повторит запрос на запасной.
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
 	})
 	defer stream.Close()
-	var msg anthropic.BetaMessage
+	var msg anthropic.Message
 	for stream.Next() {
 		if err := msg.Accumulate(stream.Current()); err != nil {
 			return nil, fmt.Errorf("translate: %w", err)
@@ -102,14 +99,14 @@ func (c *Claude) Translate(ctx context.Context, company string, text store.Text)
 		return nil, fmt.Errorf("translate: %w", err)
 	}
 	switch msg.StopReason {
-	case anthropic.BetaStopReasonRefusal:
+	case anthropic.StopReasonRefusal:
 		return nil, fmt.Errorf("translate: модель отказалась переводить (%s)", msg.StopDetails.Category)
-	case anthropic.BetaStopReasonMaxTokens:
+	case anthropic.StopReasonMaxTokens:
 		return nil, errors.New("translate: ответ модели оборван")
 	}
 	var out strings.Builder
 	for _, block := range msg.Content {
-		if t, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
+		if t, ok := block.AsAny().(anthropic.TextBlock); ok {
 			out.WriteString(t.Text)
 		}
 	}

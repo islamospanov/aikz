@@ -51,8 +51,8 @@ func TestTranslate(t *testing.T) {
 	if res.Lang != "kk" || len(res.Texts) != 4 || res.Texts["ru"] != (store.Text{Tagline: "Боты", Description: "Один\n\nДва"}) {
 		t.Errorf("ответ разобран неверно: %+v", res)
 	}
-	if req["model"] != DefaultModel || req["fallbacks"] != "default" || req["stream"] != true {
-		t.Errorf("запрос: model=%v fallbacks=%v stream=%v", req["model"], req["fallbacks"], req["stream"])
+	if req["model"] != DefaultModel || req["stream"] != true {
+		t.Errorf("запрос: model=%v stream=%v", req["model"], req["stream"])
 	}
 	if s := fmt.Sprint(req["output_config"]); !strings.Contains(s, "json_schema") || !strings.Contains(s, "additionalProperties:false") {
 		t.Errorf("output_config: %s", s)

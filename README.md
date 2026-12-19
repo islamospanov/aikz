@@ -47,7 +47,7 @@
 | `AIKZ_SMTP_ADDR`, `AIKZ_SMTP_USER`, `AIKZ_SMTP_PASSWORD`, `AIKZ_SMTP_FROM` | почта для писем о заявках, подтверждения почты, сброса пароля и модерации. Без них письма только пишутся в лог |
 | `ANTHROPIC_API_KEY` | ключ Claude API для автоперевода карточек. Без него и без federation карточки показываются только в оригинале |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE` | вход в Claude API без ключа, по токену пода (workload identity federation) |
-| `AIKZ_MODEL` | модель для перевода, по умолчанию `claude-opus-5-5` |
+| `AIKZ_MODEL` | модель для перевода, по умолчанию `claude-haiku-5-5` |
 | `AIKZ_TRUST_PROXY` | `1` — брать адрес клиента из `CF-Connecting-IP` / `X-Forwarded-For` (за Cloudflare Tunnel) |
 | `AIKZ_DEMO` | `1` — завести вымышленные демо-компании, если каталог пуст |
 
