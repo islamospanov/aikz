@@ -57,7 +57,7 @@ func Path(lang, path string) string {
 	return Prefix(lang) + path
 }
 
-// Split отделяет язык от адреса: /kk/news → kk, /news.
+// Split отделяет язык от адреса: /kk/add → kk, /add.
 func Split(path string) (lang, rest string) {
 	for _, l := range Langs[1:] {
 		if path == "/"+l {

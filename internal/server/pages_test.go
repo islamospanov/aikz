@@ -60,6 +60,7 @@ func TestPublicPages(t *testing.T) {
 		{"/services/nope", 404, []string{"noindex"}},
 		{"/cities/nope", 404, []string{"noindex"}},
 		{"/nope", 404, []string{"noindex"}},
+		{"/news", 404, []string{"noindex"}},
 	} {
 		w := call(s, "GET", tc.path, "", nil)
 		body := w.Body.String()
@@ -87,11 +88,6 @@ func TestPublicPages(t *testing.T) {
 	w := call(s, "GET", "/?category=chatbots&q=бот", "", nil)
 	if loc := w.Header().Get("Location"); w.Code != 301 || !strings.HasPrefix(loc, "/services/chatbots?q=") {
 		t.Errorf("старая ссылка на услугу: %d %s", w.Code, loc)
-	}
-	for path, want := range map[string]string{"/news": "/", "/th/news": "/th"} {
-		if w := call(s, "GET", path, "", nil); w.Code != 301 || w.Header().Get("Location") != want {
-			t.Errorf("%s: %d %s", path, w.Code, w.Header().Get("Location"))
-		}
 	}
 	llms := call(s, "GET", "/llms.txt", "", nil).Body.String()
 	if !strings.Contains(llms, "/companies/"+pub.Slug) || strings.Contains(llms, pending.Name) {

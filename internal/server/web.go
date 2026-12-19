@@ -50,10 +50,6 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	lang, clean := i18n.Split(clean)
 	p := &page{Lang: lang, Site: i18n.T(lang, siteName), Title: i18n.T(lang, siteName), NoIndex: true}
 	if !privatePage(clean) {
-		if clean == "/news" { // ленту новостей убрали в декабре 2026
-			http.Redirect(w, r, i18n.Path(lang, "/"), http.StatusMovedPermanently)
-			return
-		}
 		if to := oldFilterURL(r, clean); to != "" {
 			http.Redirect(w, r, i18n.Prefix(lang)+to, http.StatusMovedPermanently)
 			return
