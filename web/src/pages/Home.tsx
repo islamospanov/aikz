@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, type Company, type NewsItem, plural, useCatalog } from "../api";
+import { useTrackSearch } from "../track";
 import { CompanyCard, Failure, Loading, NewsRow } from "../ui";
 
 export function Home() {
@@ -19,6 +20,7 @@ export function Home() {
 
   const catalog = useCatalog();
   const search = useDeferredValue(q.trim());
+  useTrackSearch(search, category, city);
   const companies = useQuery({
     queryKey: ["companies", search, category, city],
     queryFn: () => api<Company[]>("GET", "/companies?" + new URLSearchParams({ q: search, category, city })),

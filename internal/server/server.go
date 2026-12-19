@@ -86,8 +86,10 @@ func (s *Server) routes() {
 	h("POST /api/reviews/{id}/reply", signedIn, s.replyReview)
 	h("GET /api/my", signedIn, s.cabinet)
 	h("GET /api/news", anyone, s.listNews)
+	h("POST /api/events", anyone, s.addEvent)
 
 	h("GET /api/admin/overview", adminOnly, s.adminOverview)
+	h("GET /api/admin/stats", adminOnly, s.adminStats)
 	h("POST /api/admin/companies/{id}/status", adminOnly, s.adminCompanyStatus)
 	h("POST /api/admin/companies/{id}/draft", adminOnly, s.adminResolveDraft)
 	h("POST /api/admin/companies/{id}/relayed", adminOnly, s.adminRelayed)

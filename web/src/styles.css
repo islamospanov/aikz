@@ -770,3 +770,55 @@ th {
   background: var(--accent-soft);
   margin-bottom: 16px;
 }
+
+/* ---------- статистика ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 24px 0 0;
+}
+.tiles dd {
+  margin: 4px 0 0;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.stats-note {
+  margin-top: 12px;
+}
+.days-info {
+  margin: 0 0 12px;
+}
+.days {
+  display: flex;
+  height: 160px;
+  border-bottom: 1px solid var(--line);
+}
+/* Наведение ловит вся колонка, а не только сам столбик. */
+.days button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+.days button span {
+  width: 100%;
+  max-width: 24px;
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+}
+.days button:hover,
+.days button:focus-visible {
+  background: var(--accent-soft);
+}
+.days-axis {
+  font-size: 0.84rem;
+  margin: 6px 0 12px;
+}

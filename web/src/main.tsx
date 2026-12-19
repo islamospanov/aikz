@@ -12,6 +12,8 @@ import { CompanyForm } from "./pages/CompanyForm";
 import { CompanyPage } from "./pages/CompanyPage";
 import { Home } from "./pages/Home";
 import { News } from "./pages/News";
+import { Stats } from "./pages/Stats";
+import { TrackViews } from "./track";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -86,6 +88,7 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ScrollTop />
+        <TrackViews />
         <Header />
         <main>
           <Routes>
@@ -100,6 +103,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/verify" element={<Verify />} />
             <Route path="/cabinet" element={<Cabinet />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/admin/stats" element={<Stats />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
