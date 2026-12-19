@@ -239,7 +239,8 @@ type Category struct {
 
 // translated — SQL-выражение: столбец на языке из параметра arg, а без перевода — русский.
 func translated(col, arg string) string {
-	return fmt.Sprintf(`COALESCE(NULLIF(CASE %[2]s WHEN 'kk' THEN %[1]s_kk WHEN 'en' THEN %[1]s_en END, ''), %[1]s)`, col, arg)
+	return fmt.Sprintf(`COALESCE(NULLIF(CASE %[2]s WHEN 'kk' THEN %[1]s_kk WHEN 'en' THEN %[1]s_en
+		WHEN 'th' THEN %[1]s_th WHEN 'zh' THEN %[1]s_zh END, ''), %[1]s)`, col, arg)
 }
 
 func (s *Store) Categories(ctx context.Context, lang string) ([]Category, error) {
@@ -305,7 +306,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	if f.Query != "" {
 		add(`(c.name ILIKE '%' || ? || '%' OR c.tagline ILIKE '%' || ? || '%' OR c.description ILIKE '%' || ? || '%'
 			OR EXISTS (SELECT 1 FROM company_categories x JOIN categories k ON k.slug = x.category_slug
-				WHERE x.company_id = c.id AND concat_ws(' ', k.name, k.name_kk, k.name_en) ILIKE '%' || ? || '%'))`,
+				WHERE x.company_id = c.id AND concat_ws(' ', k.name, k.name_kk, k.name_en, k.name_th, k.name_zh) ILIKE '%' || ? || '%'))`,
 			strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Query))
 	}
 	if f.Category != "" {
@@ -917,27 +918,18 @@ func (s *Store) KnownNews(ctx context.Context, urls []string) (map[string]bool, 
 	return known, err
 }
 
-// NewsText — заголовок и резюме статьи. Пустой перевод — в ленте будет русский текст.
-type NewsText struct {
-	Title, Summary     string
-	TitleKK, SummaryKK string
-	TitleEN, SummaryEN string
-}
-
-func (s *Store) AddNews(ctx context.Context, sourceID int64, url string, t NewsText, published time.Time, relevant bool) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO news (source_id, url, title, summary, published_at, relevant, title_kk, summary_kk, title_en, summary_en)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (url) DO NOTHING`,
-		sourceID, url, t.Title, t.Summary, published, relevant, t.TitleKK, t.SummaryKK, t.TitleEN, t.SummaryEN)
+func (s *Store) AddNews(ctx context.Context, sourceID int64, url, title, summary string, published time.Time, relevant bool) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO news (source_id, url, title, summary, published_at, relevant)
+		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (url) DO NOTHING`, sourceID, url, title, summary, published, relevant)
 	return err
 }
 
 // ListNews — лента по убыванию даты. withHidden — для админки.
-func (s *Store) ListNews(ctx context.Context, lang string, offset, limit int, withHidden bool) ([]News, error) {
-	rows, err := s.db.Query(ctx, `SELECT n.id, s.name, n.url, `+translated("n.title", "$4::text")+`, `+translated("n.summary", "$4::text")+`,
-			n.published_at, n.hidden
+func (s *Store) ListNews(ctx context.Context, offset, limit int, withHidden bool) ([]News, error) {
+	rows, err := s.db.Query(ctx, `SELECT n.id, s.name, n.url, n.title, n.summary, n.published_at, n.hidden
 		FROM news n JOIN news_sources s ON s.id = n.source_id
 		WHERE n.relevant AND (NOT n.hidden OR $3)
-		ORDER BY n.published_at DESC, n.id DESC OFFSET $1 LIMIT $2`, offset, limit, withHidden, lang)
+		ORDER BY n.published_at DESC, n.id DESC OFFSET $1 LIMIT $2`, offset, limit, withHidden)
 	if err != nil {
 		return nil, err
 	}

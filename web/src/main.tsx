@@ -1,3 +1,4 @@
+import "@fontsource-variable/noto-sans-thai";
 import "@fontsource-variable/onest";
 import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

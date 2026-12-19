@@ -40,12 +40,12 @@ var pages = func() map[string]*template.Template {
 	return out
 }()
 
-var ogLocales = map[string]string{i18n.RU: "ru_RU", i18n.KK: "kk_KZ", i18n.EN: "en_US"}
+var ogLocales = map[string]string{i18n.RU: "ru_RU", i18n.KK: "kk_KZ", i18n.EN: "en_US", i18n.TH: "th_TH", i18n.ZH: "zh_CN"}
 
 // alternate — та же страница на другом языке.
 type alternate struct{ Lang, URL, Path, Label string }
 
-var langLabels = map[string]string{i18n.RU: "RU", i18n.KK: "ҚАЗ", i18n.EN: "EN"}
+var langLabels = map[string]string{i18n.RU: "RU", i18n.KK: "ҚАЗ", i18n.EN: "EN", i18n.TH: "ไทย", i18n.ZH: "中文"}
 
 // bootQuery — ответ API, вложенный в страницу: React берёт его вместо первого запроса.
 // Key совпадает с queryKey в web/src.
@@ -121,7 +121,7 @@ func (s *Server) newsPage(ctx context.Context, p *page) (err error) {
 	p.Title = p.H1 + " — " + p.Site
 	p.Lead = p.t("Собираем из казахстанских и мировых изданий. Короткое резюме пишет ИИ, полный текст — по ссылке на источник.")
 	p.Description = p.Lead
-	if p.News, err = s.Store.ListNews(ctx, p.Lang, 0, 20, false); err != nil {
+	if p.News, err = s.Store.ListNews(ctx, 0, 20, false); err != nil {
 		return err
 	}
 	p.Boot = []bootQuery{{[]any{"news", "feed", false}, ld{"pages": []any{p.News}, "pageParams": []int{0}}}}
@@ -174,7 +174,7 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 	if p.Companies, err = s.Store.Companies(ctx, f); err != nil {
 		return err
 	}
-	if p.News, err = s.Store.ListNews(ctx, p.Lang, 0, 5, false); err != nil {
+	if p.News, err = s.Store.ListNews(ctx, 0, 5, false); err != nil {
 		return err
 	}
 	// Пустая страница услуги в поиске бесполезна: откроем её, когда появятся компании.

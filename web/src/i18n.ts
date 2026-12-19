@@ -1,18 +1,20 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import { messages } from "./messages";
 
-export type Lang = "ru" | "kk" | "en";
+export type Lang = "ru" | "kk" | "en" | "th" | "zh";
 export const LANGS: { code: Lang; label: string; name: string }[] = [
   { code: "ru", label: "RU", name: "Русский" },
   { code: "kk", label: "ҚАЗ", name: "Қазақша" },
   { code: "en", label: "EN", name: "English" },
+  { code: "th", label: "ไทย", name: "ไทย" },
+  { code: "zh", label: "中文", name: "中文" },
 ];
 
 /**
- * Язык страницы — из адреса: /kk/…, /en/…, без префикса — русский. Переключатель
+ * Язык страницы — из адреса: /kk/…, /en/… и так далее, без префикса — русский. Переключатель
  * открывает другой адрес с перезагрузкой, поэтому язык не меняется, пока страница открыта.
  */
-export const lang: Lang = (/^\/(kk|en)(?=\/|$)/.exec(window.location.pathname)?.[1] as Lang | undefined) ?? "ru";
+export const lang: Lang = (/^\/(kk|en|th|zh)(?=\/|$)/.exec(window.location.pathname)?.[1] as Lang | undefined) ?? "ru";
 document.documentElement.lang = lang;
 
 export const prefix = (l: Lang) => (l === "ru" ? "" : "/" + l);
@@ -26,7 +28,10 @@ type Params = Record<string, string | number>;
 const fill = (text: string, params?: Params) =>
   params ? text.replace(/\{(\w+)\}/g, (all, name: string) => String(params[name] ?? all)) : text;
 
-const raw = (key: Key): string => (lang === "ru" ? key : messages[key][lang === "kk" ? 0 : 1]);
+// Место языка в строке messages.
+const column = { kk: 0, en: 1, th: 2, zh: 3 } as const;
+
+const raw = (key: Key): string => (lang === "ru" ? key : messages[key][column[lang]]);
 
 /** Перевод. Ключ — русский текст, {имя} — подстановка. Нет ключа в messages.ts — ошибка сборки. */
 export const t = (key: Key, params?: Params) => fill(raw(key), params);
@@ -52,26 +57,29 @@ export function plural(n: number, one: string, few: string, many: string) {
 }
 
 const nouns = {
-  reviews: { ru: ["отзыв", "отзыва", "отзывов"], kk: "пікір", en: ["review", "reviews"] },
-  companies: { ru: ["компания", "компании", "компаний"], kk: "компания", en: ["company", "companies"] },
+  reviews: { ru: ["отзыв", "отзыва", "отзывов"], kk: " пікір", th: " รีวิว", zh: "条评价", en: ["review", "reviews"] },
+  companies: { ru: ["компания", "компании", "компаний"], kk: " компания", th: " บริษัท", zh: "家公司", en: ["company", "companies"] },
 } as const;
 
 /** Число с существительным: «3 отзыва», «3 пікір», "3 reviews". */
 export function count(n: number, noun: keyof typeof nouns) {
   const w = nouns[noun];
-  if (lang === "kk") return `${n} ${w.kk}`;
+  if (lang === "ru") return plural(n, w.ru[0], w.ru[1], w.ru[2]);
   if (lang === "en") return `${n} ${w.en[n === 1 ? 0 : 1]}`;
-  return plural(n, w.ru[0], w.ru[1], w.ru[2]);
+  return n + w[lang]; // без форм числа; в китайском и без пробела
 }
 
 // Казахские даты пишем сами: не в каждом браузере есть данные Intl для kk.
 const kkMonths = "қаңтар ақпан наурыз сәуір мамыр маусым шілде тамыз қыркүйек қазан қараша желтоқсан".split(" ");
-const locale = lang === "en" ? "en-GB" : "ru-RU";
+// Тайские — тоже сами: Intl добавляет к году эру, а по умолчанию берёт буддийский календарь.
+const thMonths = "มกราคม กุมภาพันธ์ มีนาคม เมษายน พฤษภาคม มิถุนายน กรกฎาคม สิงหาคม กันยายน ตุลาคม พฤศจิกายน ธันวาคม".split(" ");
+const locale = { ru: "ru-RU", kk: "ru-RU", en: "en-GB", th: "th-TH", zh: "zh-CN" }[lang];
 const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
 const rel = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
 
 export function formatDate(iso: string) {
   const d = new Date(iso);
+  if (lang === "th") return `${d.getDate()} ${thMonths[d.getMonth()]} ${d.getFullYear()}`;
   return lang === "kk" ? `${d.getFullYear()} ж. ${d.getDate()} ${kkMonths[d.getMonth()]}` : dateFmt.format(d);
 }
 

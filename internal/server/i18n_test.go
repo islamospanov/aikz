@@ -12,11 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"aikz/internal/auth"
 	"aikz/internal/i18n"
-	"aikz/internal/store"
 )
 
 // Эти ошибки видит только администратор или автор поддельного запроса, их не переводим.
@@ -126,35 +124,5 @@ func TestAPILanguage(t *testing.T) {
 	}
 	if got := get("en", http.MethodGet, "/api/catalog", ""); !strings.Contains(got, "Computer vision") {
 		t.Errorf("услуги на английском: %.200s", got)
-	}
-}
-
-func TestNewsLanguage(t *testing.T) {
-	_, st := testServer(t)
-	ctx := t.Context()
-	sources, err := st.Sources(ctx)
-	if err != nil || len(sources) == 0 {
-		t.Skip("нет источников новостей")
-	}
-	url := "https://example.com/" + t.Name() + strconv.FormatInt(time.Now().UnixNano(), 10)
-	err = st.AddNews(ctx, sources[0].ID, url, store.NewsText{Title: "Заголовок", Summary: "Резюме", TitleEN: "Headline"}, time.Now(), true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for lang, want := range map[string]string{"ru": "Заголовок", "en": "Headline", "kk": "Заголовок"} {
-		list, err := st.ListNews(ctx, lang, 0, 50, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		i := slices.IndexFunc(list, func(n store.News) bool { return n.URL == url })
-		if i < 0 {
-			t.Fatal("новости нет в ленте")
-		}
-		if list[i].Title != want || list[i].Summary != "Резюме" {
-			t.Errorf("%s: %q, %q", lang, list[i].Title, list[i].Summary)
-		}
-		if lang == "kk" {
-			defer st.SetNewsHidden(ctx, list[i].ID, true)
-		}
 	}
 }

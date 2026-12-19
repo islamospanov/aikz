@@ -758,7 +758,7 @@ func (s *Server) listNews(r *http.Request, u *store.User) (any, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	return s.Store.ListNews(r.Context(), lang(r), max(offset, 0), limit, u.Admin() && q.Get("hidden") == "1")
+	return s.Store.ListNews(r.Context(), max(offset, 0), limit, u.Admin() && q.Get("hidden") == "1")
 }
 
 // ---------- админка ----------
