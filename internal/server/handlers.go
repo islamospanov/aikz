@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -751,16 +750,6 @@ func (s *Server) cabinet(r *http.Request, u *store.User) (any, error) {
 	return map[string]any{"companies": companies, "inbox": inbox, "sent": sent}, nil
 }
 
-func (s *Server) listNews(r *http.Request, u *store.User) (any, error) {
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	if limit <= 0 || limit > 50 {
-		limit = 20
-	}
-	return s.Store.ListNews(r.Context(), max(offset, 0), limit, u.Admin() && q.Get("hidden") == "1")
-}
-
 // ---------- админка ----------
 
 func (s *Server) adminOverview(r *http.Request, _ *store.User) (any, error) {
@@ -781,10 +770,6 @@ func (s *Server) adminOverview(r *http.Request, _ *store.User) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	sources, err := s.Store.Sources(ctx)
-	if err != nil {
-		return nil, err
-	}
 	drafts, err := s.Store.PendingDrafts(ctx)
 	if err != nil {
 		return nil, err
@@ -794,7 +779,7 @@ func (s *Server) adminOverview(r *http.Request, _ *store.User) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"companies": companies, "drafts": drafts, "claims": claims, "requests": requests, "reviews": reviews,
-		"sources": sources, "outreach": outreach}, nil
+		"outreach": outreach}, nil
 }
 
 // adminRelayed: администратор написал компании о её заявках, убираем её из очереди
@@ -952,58 +937,4 @@ func (s *Server) adminHideReview(r *http.Request, _ *store.User) (any, error) {
 		return nil, err
 	}
 	return map[string]bool{"ok": true}, s.Store.SetReviewHidden(r.Context(), id, in.Hidden)
-}
-
-func (s *Server) adminHideNews(r *http.Request, _ *store.User) (any, error) {
-	id, err := pathID(r)
-	if err != nil {
-		return nil, err
-	}
-	var in struct{ Hidden bool }
-	if err := decode(r, &in); err != nil {
-		return nil, err
-	}
-	return map[string]bool{"ok": true}, s.Store.SetNewsHidden(r.Context(), id, in.Hidden)
-}
-
-func (s *Server) adminAddSource(r *http.Request, _ *store.User) (any, error) {
-	var in struct {
-		Name, URL string
-		Topical   bool
-	}
-	if err := decode(r, &in); err != nil {
-		return nil, err
-	}
-	name, err := text("Название", in.Name, 2, 60)
-	if err != nil {
-		return nil, err
-	}
-	u, err := url.Parse(strings.TrimSpace(in.URL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fail(http.StatusBadRequest, "проверьте адрес ленты")
-	}
-	err = s.Store.AddSource(r.Context(), name, u.String(), in.Topical)
-	if errors.Is(err, store.ErrConflict) {
-		return nil, fail(http.StatusConflict, "такой источник уже есть")
-	}
-	return map[string]bool{"ok": true}, err
-}
-
-func (s *Server) adminDeleteSource(r *http.Request, _ *store.User) (any, error) {
-	id, err := pathID(r)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]bool{"ok": true}, s.Store.DeleteSource(r.Context(), id)
-}
-
-func (s *Server) adminRefreshNews(r *http.Request, _ *store.User) (any, error) {
-	if s.News == nil {
-		return nil, fail(http.StatusServiceUnavailable, "сбор новостей выключен")
-	}
-	n, err := s.News.Refresh(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	return map[string]int{"added": n}, nil
 }

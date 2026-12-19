@@ -44,10 +44,6 @@
 | `AIKZ_BASE_URL` | внешний адрес: ссылки в письмах, canonical, `/sitemap.xml`, `/llms.txt` и `/robots.txt`; при `https://` cookie ставится с флагом Secure |
 | `AIKZ_WEB_DIR` | собранный фронт, по умолчанию `web/dist` |
 | `AIKZ_ADMIN_EMAIL`, `AIKZ_ADMIN_PASSWORD` | администратор: создаётся или обновляется при старте |
-| `ANTHROPIC_API_KEY` | ключ Claude API для резюме новостей. Без него и без federation лента работает на ключевых словах |
-| `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE` | вход в Claude API без ключа, по токену пода Kubernetes ([workload identity federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/kubernetes)). Если задан `ANTHROPIC_API_KEY`, SDK возьмёт его |
-| `AIKZ_MODEL` | модель для резюме, по умолчанию `claude-haiku-5-5` |
-| `AIKZ_NEWS_INTERVAL` | сбор новостей, по умолчанию выключен (`off`); `30m` — обходить источники раз в полчаса |
 | `AIKZ_SMTP_ADDR`, `AIKZ_SMTP_USER`, `AIKZ_SMTP_PASSWORD`, `AIKZ_SMTP_FROM` | почта для писем о заявках, подтверждения почты, сброса пароля и модерации. Без них письма только пишутся в лог |
 | `AIKZ_TRUST_PROXY` | `1` — брать адрес клиента из `CF-Connecting-IP` / `X-Forwarded-For` (за Cloudflare Tunnel) |
 | `AIKZ_DEMO` | `1` — завести вымышленные демо-компании, если каталог пуст |
@@ -69,13 +65,12 @@
 ## Устройство
 
 ```
-cmd/aikz            запуск: конфиг из окружения, миграции, сборщик новостей, HTTP
+cmd/aikz            запуск: конфиг из окружения, миграции, HTTP
 cmd/aikz-mcp        MCP-сервер для Claude Code: поиск, создание и правка карточек
 internal/db         подключение и миграции (migrations/NNNN_*.sql)
 internal/store      все SQL-запросы
 internal/i18n       языки: переводы, адреса, даты
 internal/server     JSON API (/api/...) и раздача фронта
-internal/news       разбор RSS/Atom, отбор и резюме через Claude
 internal/auth       хеши паролей (pbkdf2), токены сессий
 internal/mail       письма о заявках через SMTP
 internal/seed       демо-компании
@@ -91,7 +86,7 @@ web/                фронт: React + Vite + TypeScript
 - Запросы, меняющие данные, принимаются только с `Content-Type: application/json` — защита от CSRF.
 - Частота регистраций, входов, заявок и отзывов ограничена по адресу клиента, счётчики в памяти процесса: при нескольких репликах лимит считается на каждую отдельно.
 
-- Ленту новостей убрали с сайта в декабре 2026: заказчику она не помогала и уводила на чужие сайты. Сборщик (`internal/news`), таблицы и API остались; страницы можно достать из истории git. `/news` перенаправляет на главную.
+- `/news` перенаправляет на главную: ленту новостей убрали в декабре 2026.
 
 ## Чего пока нет
 

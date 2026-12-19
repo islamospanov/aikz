@@ -130,13 +130,6 @@ export interface Claim {
   comment: string;
 }
 
-export interface Source {
-  id: number;
-  name: string;
-  url: string;
-  topical: boolean;
-}
-
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {

@@ -21,15 +21,9 @@ import (
 
 const cookieName = "aikz_session"
 
-// Refresher обходит источники новостей по просьбе админа.
-type Refresher interface {
-	Refresh(ctx context.Context) (int, error)
-}
-
 type Config struct {
 	Store      *store.Store
 	Mailer     *mail.Mailer
-	News       Refresher
 	BaseURL    string // внешний адрес, для ссылок в письмах и флага Secure у cookie
 	WebDir     string // собранный фронт (web/dist)
 	TrustProxy bool   // брать адрес клиента из заголовков прокси
@@ -85,7 +79,6 @@ func (s *Server) routes() {
 	h("POST /api/companies/{id}/reviews", verified, s.createReview)
 	h("POST /api/reviews/{id}/reply", signedIn, s.replyReview)
 	h("GET /api/my", signedIn, s.cabinet)
-	h("GET /api/news", anyone, s.listNews)
 	h("POST /api/events", anyone, s.addEvent)
 
 	h("GET /api/admin/overview", adminOnly, s.adminOverview)
@@ -96,10 +89,6 @@ func (s *Server) routes() {
 	h("DELETE /api/admin/companies/{id}", adminOnly, s.adminDeleteCompany)
 	h("POST /api/admin/claims/{id}", adminOnly, s.adminResolveClaim)
 	h("POST /api/admin/reviews/{id}/hidden", adminOnly, s.adminHideReview)
-	h("POST /api/admin/news/{id}/hidden", adminOnly, s.adminHideNews)
-	h("POST /api/admin/sources", adminOnly, s.adminAddSource)
-	h("DELETE /api/admin/sources/{id}", adminOnly, s.adminDeleteSource)
-	h("POST /api/admin/news/refresh", adminOnly, s.adminRefreshNews)
 
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	s.mux.HandleFunc("GET /sitemap.xml", s.sitemap)

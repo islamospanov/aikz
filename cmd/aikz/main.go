@@ -15,7 +15,6 @@ import (
 	"aikz/internal/auth"
 	"aikz/internal/db"
 	"aikz/internal/mail"
-	"aikz/internal/news"
 	"aikz/internal/seed"
 	"aikz/internal/server"
 	"aikz/internal/store"
@@ -76,23 +75,6 @@ func run() error {
 		}
 	}
 
-	// Лента новостей: на сайте её сейчас нет, сбор по умолчанию выключен.
-	// Вход в Claude API — по ключу или через federation (токен пода, без ключа); переменные ANTHROPIC_* читает сам SDK. Без доступа — отбор по ключевым словам и начало текста вместо резюме.
-	var sum news.Summarizer
-	if os.Getenv("ANTHROPIC_API_KEY") != "" || os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != "" {
-		sum = news.NewClaude(os.Getenv("AIKZ_MODEL"))
-	} else {
-		slog.Warn("нет доступа к Claude API (ANTHROPIC_API_KEY или ANTHROPIC_FEDERATION_RULE_ID): новости без ИИ-резюме")
-	}
-	fetcher := news.NewFetcher(st, sum)
-	if interval := env("AIKZ_NEWS_INTERVAL", "off"); interval != "off" {
-		d, err := time.ParseDuration(interval)
-		if err != nil || d < time.Minute {
-			return errors.New("AIKZ_NEWS_INTERVAL: нужен интервал от 1m или off")
-		}
-		go fetcher.Run(ctx, d)
-	}
-
 	addr := env("AIKZ_ADDR", ":8080")
 	srv := &http.Server{
 		Addr: addr,
@@ -102,7 +84,6 @@ func run() error {
 				Addr: os.Getenv("AIKZ_SMTP_ADDR"), User: os.Getenv("AIKZ_SMTP_USER"),
 				Password: os.Getenv("AIKZ_SMTP_PASSWORD"), From: os.Getenv("AIKZ_SMTP_FROM"),
 			},
-			News:       fetcher,
 			BaseURL:    strings.TrimRight(env("AIKZ_BASE_URL", "http://localhost"+addr), "/"),
 			WebDir:     env("AIKZ_WEB_DIR", "web/dist"),
 			TrustProxy: os.Getenv("AIKZ_TRUST_PROXY") == "1",
