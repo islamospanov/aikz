@@ -21,6 +21,29 @@ interface Search {
   emails: string[];
 }
 
+/** Посетители, дошедшие до каждого шага, из открывших карточку. */
+interface Funnel {
+  cards: number;
+  leads: number;
+  contacts: number;
+  forms: number;
+  requests: number;
+}
+
+interface Card {
+  slug: string;
+  name: string;
+  cards: number;
+  contacts: number;
+  forms: number;
+  requests: number;
+  website: number;
+  email: number;
+  phone: number;
+  telegram: number;
+  instagram: number;
+}
+
 interface StatsData {
   views: number;
   visitors: number;
@@ -30,6 +53,8 @@ interface StatsData {
   empty: Search[];
   top: Search[];
   sources: { source: string; medium: string; campaign: string; visitors: number }[];
+  funnel: Funnel;
+  companies: Card[];
   pages: { path: string; views: number; visitors: number }[];
 }
 
@@ -83,6 +108,33 @@ export function Stats() {
       <h2 className="section-title">Посетители по дням</h2>
       <DaysChart days={s.days} />
 
+      <h2 className="section-title">Воронка</h2>
+      <FunnelChart visitors={s.visitors} funnel={s.funnel} />
+
+      <h2 className="section-title">Карточки компаний</h2>
+      <p className="muted">Числа — посетители. Представитель в своей карточке не считается.</p>
+      <Table
+        head={["Компания", "Открыли", "Нажали на контакт", "На какой", "Начали заявку", "Отправили"]}
+        empty="Карточки пока не открывали."
+      >
+        {s.companies.map((c) => (
+          <tr key={c.slug}>
+            <td>
+              <Link to={`/companies/${c.slug}`}>{c.name}</Link>
+            </td>
+            <td>{num.format(c.cards)}</td>
+            <td>{num.format(c.contacts)}</td>
+            <td>
+              {CHANNELS.filter(([key]) => c[key] > 0)
+                .map(([key, label]) => `${label} ${num.format(c[key])}`)
+                .join(", ")}
+            </td>
+            <td>{num.format(c.forms)}</td>
+            <td>{num.format(c.requests)}</td>
+          </tr>
+        ))}
+      </Table>
+
       <h2 className="section-title">Искали и не нашли</h2>
       <Searches items={s.empty} categories={categories} empty="Поисков без результатов не было." />
 
@@ -113,6 +165,51 @@ export function Stats() {
           </tr>
         ))}
       </Table>
+    </div>
+  );
+}
+
+const CHANNELS = [
+  ["website", "сайт"],
+  ["phone", "телефон"],
+  ["telegram", "Telegram"],
+  ["instagram", "Instagram"],
+  ["email", "почта"],
+] as const;
+
+const percent = (part: number, whole: number) => (whole === 0 ? "—" : `${Math.round((part / whole) * 100)}%`);
+
+/** Доля считается от предыдущего шага. */
+function FunnelChart({ visitors, funnel: f }: { visitors: number; funnel: Funnel }) {
+  if (visitors === 0) return <p className="muted">Посещений пока не было.</p>;
+  const steps = [
+    { label: "Зашли на сайт", value: visitors, note: "" },
+    { label: "Открыли карточку", value: f.cards, note: `${percent(f.cards, visitors)} от зашедших` },
+    { label: "Нажали на контакт или отправили заявку", value: f.leads, note: `${percent(f.leads, f.cards)} от открывших` },
+  ];
+  return (
+    <div className="card">
+      <ol className="funnel">
+        {steps.map((s) => (
+          <li key={s.label}>
+            <div className="row between">
+              <span>{s.label}</span>
+              <span>
+                {s.note && <span className="muted">{s.note} · </span>}
+                <b>{num.format(s.value)}</b>
+              </span>
+            </div>
+            <div className="funnel-track" aria-hidden>
+              <span style={{ width: `${(s.value / visitors) * 100}%` }} />
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="muted funnel-note">
+        Нажали на контакт — {num.format(f.contacts)}. Начали заявку — {num.format(f.forms)}, отправили —{" "}
+        {num.format(f.requests)}
+        {f.forms > 0 && ` (${percent(f.requests, f.forms)} от начавших)`}.
+      </p>
     </div>
   );
 }

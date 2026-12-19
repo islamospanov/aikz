@@ -612,6 +612,7 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 	if err := s.Store.CreateRequest(r.Context(), c.ID, userID, name, contact, message); err != nil {
 		return nil, err
 	}
+	s.countRequest(r, u, c.ID)
 	if c.Email != "" {
 		// Письмо — удобство: заявка уже сохранена и видна в кабинете, сбой почты её не теряет.
 		go func() {

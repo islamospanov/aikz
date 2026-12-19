@@ -7,6 +7,18 @@ const send = (event: Record<string, unknown>) => void api("POST", "/events", eve
 
 let lastView = "";
 let lastSearch = "";
+const formsStarted = new Set<number>();
+
+export type Channel = "website" | "email" | "phone" | "telegram" | "instagram";
+
+export const trackContact = (company: number, channel: Channel) => send({ kind: "contact", company, channel });
+
+/** Человек начал заполнять заявку; для одной компании — один раз за заход. */
+export function trackForm(company: number) {
+  if (formsStarted.has(company)) return;
+  formsStarted.add(company);
+  send({ kind: "form", company });
+}
 
 /** Считает просмотры страниц. Источник и метки utm_* берём только у первой страницы захода. */
 export function TrackViews() {

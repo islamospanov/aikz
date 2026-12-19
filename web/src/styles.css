@@ -822,3 +822,25 @@ th {
   font-size: 0.84rem;
   margin: 6px 0 12px;
 }
+.funnel {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.funnel-track {
+  height: 14px;
+  margin-top: 6px;
+  background: var(--accent-soft);
+  border-radius: 0 4px 4px 0;
+}
+.funnel-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.funnel-note {
+  margin: 16px 0 0;
+}

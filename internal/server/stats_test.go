@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -128,5 +129,105 @@ func TestReferrerHost(t *testing.T) {
 		if got := s.referrerHost(in); got != want {
 			t.Errorf("referrerHost(%q) = %q, ждали %q", in, got, want)
 		}
+	}
+}
+
+// Воронка карточки: просмотр, клик по контакту, начатая и отправленная заявка.
+func TestStatsFunnel(t *testing.T) {
+	s, st := testServer(t)
+	s.TrustProxy = true
+	ctx := t.Context()
+	n := time.Now().UnixNano()
+	hash, _ := auth.HashPassword("password1")
+	owner, err := st.CreateUser(ctx, fmt.Sprintf("funnel-%d@example.com", n), "Тест", hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := st.CreateSession(ctx, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerCookie := &http.Cookie{Name: cookieName, Value: token}
+	newCompany := func(name, status string) *store.Company {
+		c := &store.Company{Name: fmt.Sprintf("%s %d", name, n), City: "Алматы", Status: status, OwnerID: &owner.ID}
+		if err := st.SaveCompany(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.DeleteCompany(context.Background(), c.ID) })
+		return c
+	}
+	c, hidden := newCompany("Воронка", store.StatusPublished), newCompany("Скрытая", store.StatusPending)
+	before, err := st.Stats(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	post := func(ip, path, body string, cookie *http.Cookie, code int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("User-Agent", "Mozilla/5.0 Firefox/150.0")
+		r.Header.Set("CF-Connecting-IP", fmt.Sprintf("f%s-%d", ip, n))
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != code {
+			t.Errorf("%s %s: %d %s, ждали %d", path, body, w.Code, w.Body, code)
+		}
+	}
+	event := func(ip, body string, cookie *http.Cookie, code int) {
+		t.Helper()
+		post(ip, "/api/events", body, cookie, code)
+	}
+	view := `{"kind":"view","path":"/companies/` + c.Slug + `"}`
+	contact := func(id int64, channel string) string {
+		return fmt.Sprintf(`{"kind":"contact","company":%d,"channel":"%s"}`, id, channel)
+	}
+	form := fmt.Sprintf(`{"kind":"form","company":%d}`, c.ID)
+	requests := fmt.Sprintf("/api/companies/%d/requests", c.ID)
+
+	for _, ip := range []string{"a", "b", "c", "d"} {
+		event(ip, view, nil, 200)
+	}
+	event("a", contact(c.ID, "website"), nil, 200)
+	event("a", contact(c.ID, "website"), nil, 200)
+	event("a", contact(c.ID, "telegram"), nil, 200)
+	event("b", form, nil, 200)
+	event("c", form, nil, 200)
+	post("c", requests, `{"name":"Клиент","contact":"client@example.com","message":"Нужен чат-бот для записи клиентов"}`, nil, 200)
+	post("d", requests, `{"name":"Клиент","contact":"client@example.com","message":"коротко"}`, nil, 400) // не считается
+	// Представитель в своей карточке не считается.
+	event("own", view, ownerCookie, 200)
+	event("own", contact(c.ID, "email"), ownerCookie, 200)
+
+	event("a", contact(c.ID, "fax"), nil, 400)
+	event("a", contact(0, "website"), nil, 404)
+	event("a", contact(hidden.ID, "website"), nil, 404)
+	event("a", `{"kind":"request"}`, nil, 400) // отправку отмечает только сервер
+
+	got, err := st.Stats(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := store.StatsCard{Slug: c.Slug, Name: c.Name, Cards: 4, Contacts: 1, Forms: 2, Requests: 1, Website: 1, Telegram: 1}
+	found := false
+	for _, x := range got.Companies {
+		if x.Slug == c.Slug {
+			found = true
+			if x != want {
+				t.Errorf("карточка: %+v, ждали %+v", x, want)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("компании нет в сводке: %+v", got.Companies)
+	}
+	b, f := before.Funnel, got.Funnel
+	diff := store.StatsFunnel{Cards: f.Cards - b.Cards, Leads: f.Leads - b.Leads, Contacts: f.Contacts - b.Contacts,
+		Forms: f.Forms - b.Forms, Requests: f.Requests - b.Requests}
+	if diff != (store.StatsFunnel{Cards: 4, Leads: 2, Contacts: 1, Forms: 2, Requests: 1}) {
+		t.Errorf("воронка: %+v", diff)
 	}
 }

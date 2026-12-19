@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type MouseEvent, useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { api, type Company, type Draft, formatDate, type Review, useAct, useCatalog, useMe, type User } from "../api";
 import { Avatar, Failure, Field, Loading, Rating, Stars, StatusBadge, Tags, UnverifiedBadge } from "../ui";
+import { type Channel, trackContact, trackForm } from "../track";
 import { loginLink } from "./Auth";
 
 interface Detail {
@@ -58,6 +59,13 @@ export function CompanyPage() {
   if (detail.isError) return <Failure error={detail.error} />;
   const { company: c, reviews, canManage, draft } = detail.data;
   const mine = reviews.find((r) => r.mine);
+  // Средняя кнопка мыши открывает ссылку в новой вкладке, но приходит как auxclick.
+  const track = (channel: Channel) => ({
+    onClick: () => trackContact(c.id, channel),
+    onAuxClick: (e: MouseEvent) => {
+      if (e.button === 1) trackContact(c.id, channel);
+    },
+  });
   const site = c.website.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
   return (
@@ -112,19 +120,32 @@ export function CompanyPage() {
 
         <section className="contacts">
           {c.website && (
-            <a href={c.website} target="_blank" rel="noopener noreferrer nofollow">
+            <a href={c.website} target="_blank" rel="noopener noreferrer nofollow" {...track("website")}>
               {site}
             </a>
           )}
-          {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
-          {c.phone && <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}>{c.phone}</a>}
+          {c.email && (
+            <a href={`mailto:${c.email}`} {...track("email")}>
+              {c.email}
+            </a>
+          )}
+          {c.phone && (
+            <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} {...track("phone")}>
+              {c.phone}
+            </a>
+          )}
           {c.telegram && (
-            <a href={`https://t.me/${c.telegram}`} target="_blank" rel="noopener noreferrer nofollow">
+            <a href={`https://t.me/${c.telegram}`} target="_blank" rel="noopener noreferrer nofollow" {...track("telegram")}>
               Telegram: @{c.telegram}
             </a>
           )}
           {c.instagram && (
-            <a href={`https://www.instagram.com/${c.instagram}/`} target="_blank" rel="noopener noreferrer nofollow">
+            <a
+              href={`https://www.instagram.com/${c.instagram}/`}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              {...track("instagram")}
+            >
               Instagram: @{c.instagram}
             </a>
           )}
@@ -406,6 +427,7 @@ function RequestForm({ company, me }: { company: Company; me: User | null }) {
         e.preventDefault();
         setSent(await act.run(() => api("POST", `/companies/${company.id}/requests`, form)));
       }}
+      onFocus={() => trackForm(company.id)}
     >
       <h3>Оставить заявку</h3>
       <Field label="Как к вам обращаться">

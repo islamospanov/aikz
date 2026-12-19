@@ -1,9 +1,11 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,12 +44,41 @@ func (s *Server) referrerHost(v string) string {
 	return clip(strings.TrimPrefix(strings.ToLower(u.Hostname()), "www."), 200)
 }
 
-// addEvent записывает просмотр страницы или поиск. Ботов и администраторов не считаем.
+var channels = []string{"website", "email", "phone", "telegram", "instagram"}
+
+// newEvent заполняет посетителя. false — бот или администратор, их не считаем.
+func (s *Server) newEvent(r *http.Request, u *store.User, kind string) (store.Event, bool) {
+	ua := clip(r.UserAgent(), 400)
+	if ua == "" || reBot.MatchString(ua) || u.Admin() {
+		return store.Event{}, false
+	}
+	e := store.Event{Kind: kind, IP: clip(s.clientIP(r), 64), UserAgent: ua}
+	if u != nil {
+		e.UserID = &u.ID
+	}
+	return e, true
+}
+
+// countRequest отмечает отправленную заявку. Заявка уже сохранена: сбой статистики её не отменяет.
+func (s *Server) countRequest(r *http.Request, u *store.User, companyID int64) {
+	e, ok := s.newEvent(r, u, store.EventRequest)
+	if !ok {
+		return
+	}
+	e.CompanyID = &companyID
+	if err := s.Store.AddEvent(r.Context(), e); err != nil {
+		slog.Error("статистика заявки", "company", companyID, "err", err)
+	}
+}
+
+// addEvent записывает событие из браузера. Отправку заявки сервер отмечает сам.
 func (s *Server) addEvent(r *http.Request, u *store.User) (any, error) {
 	var in struct {
 		Kind, Path, Referrer, Source, Medium, Campaign string
 		Entry                                          bool
 		Query, Category, City                          string
+		Company                                        int64
+		Channel                                        string
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
@@ -56,13 +87,9 @@ func (s *Server) addEvent(r *http.Request, u *store.User) (any, error) {
 		return nil, err
 	}
 	ok := map[string]bool{"ok": true}
-	ua := clip(r.UserAgent(), 400)
-	if ua == "" || reBot.MatchString(ua) || u.Admin() {
+	e, count := s.newEvent(r, u, in.Kind)
+	if !count {
 		return ok, nil
-	}
-	e := store.Event{Kind: in.Kind, IP: clip(s.clientIP(r), 64), UserAgent: ua}
-	if u != nil {
-		e.UserID = &u.ID
 	}
 	switch in.Kind {
 	case store.EventView:
@@ -91,6 +118,21 @@ func (s *Server) addEvent(r *http.Request, u *store.User) (any, error) {
 			return nil, err
 		}
 		e.Results = len(found)
+	case store.EventContact, store.EventForm:
+		if in.Kind == store.EventContact {
+			if !slices.Contains(channels, in.Channel) {
+				return nil, fail(http.StatusBadRequest, "неизвестный контакт")
+			}
+			e.Channel = in.Channel
+		}
+		if in.Company <= 0 {
+			return nil, store.ErrNotFound
+		}
+		c, err := s.Store.Company(r.Context(), store.CompanyFilter{ID: in.Company, Status: store.StatusPublished})
+		if err != nil {
+			return nil, err
+		}
+		e.CompanyID = &c.ID
 	default:
 		return nil, fail(http.StatusBadRequest, "неизвестное событие")
 	}
