@@ -183,6 +183,11 @@ a:hover {
 .nav a.active {
   color: var(--ink);
 }
+.langs {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 0.85rem;
+}
 
 /* ---------- кнопки и поля ---------- */
 

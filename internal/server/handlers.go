@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"aikz/internal/auth"
+	"aikz/internal/i18n"
 	"aikz/internal/store"
 )
 
@@ -25,12 +26,12 @@ func text(field, v string, min, max int) (string, error) {
 	n := utf8.RuneCountInString(v)
 	if n < min {
 		if min == 1 {
-			return "", fail(http.StatusBadRequest, "заполните поле «%s»", field)
+			return "", fail(http.StatusBadRequest, "заполните поле «%s»", i18n.Label(field))
 		}
-		return "", fail(http.StatusBadRequest, "поле «%s» короче %d символов", field, min)
+		return "", fail(http.StatusBadRequest, "поле «%s» короче %d символов", i18n.Label(field), min)
 	}
 	if n > max {
-		return "", fail(http.StatusBadRequest, "поле «%s» длиннее %d символов", field, max)
+		return "", fail(http.StatusBadRequest, "поле «%s» длиннее %d символов", i18n.Label(field), max)
 	}
 	return v, nil
 }
@@ -63,13 +64,13 @@ func (s *Server) register(r *http.Request, _ *store.User) (any, error) {
 		return nil, err
 	}
 	if err := auth.ValidatePassword(in.Password); err != nil {
-		return nil, fail(http.StatusBadRequest, "%s", err)
+		return nil, fail(http.StatusBadRequest, "%s", i18n.Label(err.Error()))
 	}
 	hash, err := auth.HashPassword(in.Password)
 	if err != nil {
 		return nil, err
 	}
-	u, err := s.Store.CreateUser(r.Context(), addr, name, hash)
+	u, err := s.Store.CreateUser(r.Context(), addr, name, hash, lang(r))
 	if errors.Is(err, store.ErrConflict) {
 		return nil, fail(http.StatusConflict, "аккаунт с такой почтой уже есть — войдите")
 	}
@@ -89,12 +90,12 @@ func (s *Server) sendVerification(r *http.Request, u *store.User) error {
 		return err
 	}
 	// Токен после #, как в ссылке сброса пароля: не уходит на сервер и в логи прокси.
-	link := s.BaseURL + "/verify#" + token
+	link := s.link(lang(r), "/verify") + "#" + token
 	if !s.Mailer.Enabled() {
 		slog.Info("почта выключена, ссылка для подтверждения почты", "email", u.Email, "link", link)
 		return nil
 	}
-	s.notify(u.Email, "Подтвердите почту", fmt.Sprintf("Здравствуйте, %s!\n\n"+
+	s.notify(u.Email, i18n.T(lang(r), "Подтвердите почту"), i18n.T(lang(r), "Здравствуйте, %s!\n\n"+
 		"Вы зарегистрировались в каталоге ИИ-компаний Казахстана. Чтобы подтвердить почту, откройте ссылку "+
 		"(действует %d часа, сработает один раз):\n%s\n\n"+
 		"Без подтверждения нельзя добавить компанию, получить доступ к карточке и оставить отзыв.\n\n"+
@@ -170,6 +171,9 @@ func (s *Server) login(r *http.Request, _ *store.User) (any, error) {
 	if !auth.CheckPassword(u.PasswordHash, in.Password) || err != nil {
 		return nil, fail(http.StatusUnauthorized, "неверная почта или пароль")
 	}
+	if err := s.Store.SetUserLang(r.Context(), u.ID, lang(r)); err != nil {
+		return nil, err
+	}
 	return u, s.startSession(r, u)
 }
 
@@ -204,18 +208,19 @@ func (s *Server) forgotPassword(r *http.Request, _ *store.User) (any, error) {
 		return nil, err
 	}
 	// В ссылке токен после #: эта часть адреса не уходит на сервер и не попадает в логи прокси.
-	link := s.BaseURL + "/reset#" + token
+	link := s.link(lang(r), "/reset") + "#" + token
 	if !s.Mailer.Enabled() {
 		slog.Info("почта выключена, ссылка для сброса пароля", "email", addr, "link", link)
 		return ok, nil
 	}
+	lang := lang(r)
 	go func() {
-		body := fmt.Sprintf("Здравствуйте, %s!\n\n"+
+		body := i18n.T(lang, "Здравствуйте, %s!\n\n"+
 			"Кто-то, скорее всего вы, попросил сбросить пароль в каталоге ИИ-компаний Казахстана.\n\n"+
 			"Чтобы задать новый пароль, откройте ссылку (действует %d минут, сработает один раз):\n%s\n\n"+
 			"Если вы не просили сброс, просто удалите это письмо: пароль останется прежним.\n",
 			u.Name, int(store.PasswordResetTTL.Minutes()), link)
-		if err := s.Mailer.Send(addr, "", "Сброс пароля", body); err != nil {
+		if err := s.Mailer.Send(addr, "", i18n.T(lang, "Сброс пароля"), body); err != nil {
 			slog.Error("письмо о сбросе пароля", "err", err)
 		}
 	}()
@@ -232,7 +237,7 @@ func (s *Server) resetPassword(r *http.Request, _ *store.User) (any, error) {
 		return nil, err
 	}
 	if err := auth.ValidatePassword(in.Password); err != nil {
-		return nil, fail(http.StatusBadRequest, "%s", err)
+		return nil, fail(http.StatusBadRequest, "%s", i18n.Label(err.Error()))
 	}
 	hash, err := auth.HashPassword(in.Password)
 	if err != nil {
@@ -276,20 +281,20 @@ type catalogData struct {
 	FAQ        []question       `json:"faq"`
 }
 
-func (s *Server) catalogData(ctx context.Context) (*catalogData, error) {
-	cats, err := s.Store.Categories(ctx)
+func (s *Server) catalogData(ctx context.Context, lang string) (*catalogData, error) {
+	cats, err := s.Store.Categories(ctx, lang)
 	if err != nil {
 		return nil, err
 	}
-	cities, err := s.Store.Cities(ctx)
+	cities, err := s.Store.Cities(ctx, lang)
 	if err != nil {
 		return nil, err
 	}
-	return &catalogData{Categories: cats, Cities: cities, FAQ: faq}, nil
+	return &catalogData{Categories: cats, Cities: cities, FAQ: faq[lang]}, nil
 }
 
 func (s *Server) catalog(r *http.Request, _ *store.User) (any, error) {
-	return s.catalogData(r.Context())
+	return s.catalogData(r.Context(), lang(r))
 }
 
 func (s *Server) listCompanies(r *http.Request, _ *store.User) (any, error) {
@@ -418,7 +423,7 @@ func (s *Server) apply(r *http.Request, in *companyInput, c *store.Company) (err
 		return fail(http.StatusBadRequest, "проверьте год основания")
 	}
 
-	cats, err := s.Store.Categories(r.Context())
+	cats, err := s.Store.Categories(r.Context(), i18n.RU)
 	if err != nil {
 		return err
 	}
@@ -627,14 +632,15 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 	s.countRequest(r, u, c.ID)
 	if c.Email != "" {
 		// Письмо — удобство: заявка уже сохранена и видна в кабинете, сбой почты её не теряет.
+		lang := s.companyLang(r, c)
 		go func() {
-			body := fmt.Sprintf("Здравствуйте!\n\nКомпании «%s» оставили заявку в каталоге ИИ-компаний Казахстана.\n\n"+
-				"Имя: %s\nКонтакт: %s\n\n%s\n\nСтраница компании: %s/companies/%s\n", c.Name, name, contact, message, s.BaseURL, c.Slug)
+			body := i18n.T(lang, "Здравствуйте!\n\nКомпании «%s» оставили заявку в каталоге ИИ-компаний Казахстана.\n\n"+
+				"Имя: %s\nКонтакт: %s\n\n%s\n\nСтраница компании: %s\n", c.Name, name, contact, message, s.link(lang, "/companies/"+c.Slug))
 			replyTo := ""
 			if a, err := mail.ParseAddress(contact); err == nil {
 				replyTo = a.Address
 			}
-			if err := s.Mailer.Send(c.Email, replyTo, "Новая заявка: "+name, body); err != nil {
+			if err := s.Mailer.Send(c.Email, replyTo, i18n.T(lang, "Новая заявка: %s", name), body); err != nil {
 				slog.Error("письмо о заявке", "company", c.Slug, "err", err)
 			}
 		}()
@@ -645,6 +651,19 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 				"Напишите компании — готовый текст и ссылка-приглашение в разделе «Передать заявки».\n", c.Name))
 	}
 	return map[string]bool{"ok": true}, nil
+}
+
+// companyLang — язык писем компании: как у представителя, а без него русский.
+func (s *Server) companyLang(r *http.Request, c *store.Company) string {
+	if c.OwnerID == nil {
+		return i18n.RU
+	}
+	owner, err := s.Store.UserByID(r.Context(), *c.OwnerID)
+	if err != nil {
+		slog.Error("представитель компании", "company", c.Slug, "err", err)
+		return i18n.RU
+	}
+	return owner.Lang
 }
 
 func (s *Server) createReview(r *http.Request, u *store.User) (any, error) {
@@ -739,7 +758,7 @@ func (s *Server) listNews(r *http.Request, u *store.User) (any, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	return s.Store.ListNews(r.Context(), max(offset, 0), limit, u.Admin() && q.Get("hidden") == "1")
+	return s.Store.ListNews(r.Context(), lang(r), max(offset, 0), limit, u.Admin() && q.Get("hidden") == "1")
 }
 
 // ---------- админка ----------
@@ -863,20 +882,20 @@ func (s *Server) notifyOwnerDraft(r *http.Request, c *store.Company, approved bo
 		slog.Error("представитель компании", "company", c.Slug, "err", err)
 		return
 	}
-	page := s.BaseURL + "/companies/" + c.Slug
+	page := s.link(owner.Lang, "/companies/"+c.Slug)
 	if approved {
-		s.notify(owner.Email, "Изменения опубликованы: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+		s.notify(owner.Email, i18n.T(owner.Lang, "Изменения опубликованы: %s", c.Name), i18n.T(owner.Lang, "Здравствуйте, %s!\n\n"+
 			"Изменения в карточке «%s» прошли проверку и уже в каталоге:\n%s\n", owner.Name, c.Name, page))
 		return
 	}
-	reason := "Модератор не указал причину."
+	reason := i18n.T(owner.Lang, "Модератор не указал причину.")
 	if note != "" {
-		reason = "Причина: " + note
+		reason = i18n.T(owner.Lang, "Причина: %s", note)
 	}
-	s.notify(owner.Email, "Изменения не прошли проверку: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+	s.notify(owner.Email, i18n.T(owner.Lang, "Изменения не прошли проверку: %s", c.Name), i18n.T(owner.Lang, "Здравствуйте, %s!\n\n"+
 		"Изменения в карточке «%s» не прошли проверку. %s\n\n"+
-		"В каталоге осталась прежняя версия. Поправьте изменения — после сохранения они снова уйдут на модерацию:\n%s/edit\n",
-		owner.Name, c.Name, reason, page))
+		"В каталоге осталась прежняя версия. Поправьте изменения — после сохранения они снова уйдут на модерацию:\n%s\n",
+		owner.Name, c.Name, reason, page+"/edit"))
 }
 
 // notifyOwner сообщает представителю решение модератора по карточке.
@@ -886,20 +905,20 @@ func (s *Server) notifyOwner(r *http.Request, c *store.Company, status, note str
 		slog.Error("представитель компании", "company", c.Slug, "err", err)
 		return
 	}
-	page := s.BaseURL + "/companies/" + c.Slug
+	page := s.link(owner.Lang, "/companies/"+c.Slug)
 	switch status {
 	case store.StatusPublished:
-		s.notify(owner.Email, "Компания опубликована: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+		s.notify(owner.Email, i18n.T(owner.Lang, "Компания опубликована: %s", c.Name), i18n.T(owner.Lang, "Здравствуйте, %s!\n\n"+
 			"Карточка «%s» прошла проверку и появилась в каталоге ИИ-компаний Казахстана:\n%s\n\n"+
 			"Заявки клиентов будут приходить в кабинет и на почту компании.\n", owner.Name, c.Name, page))
 	case store.StatusRejected:
-		reason := "Модератор не указал причину."
+		reason := i18n.T(owner.Lang, "Модератор не указал причину.")
 		if note != "" {
-			reason = "Причина: " + note
+			reason = i18n.T(owner.Lang, "Причина: %s", note)
 		}
-		s.notify(owner.Email, "Компания не прошла проверку: "+c.Name, fmt.Sprintf("Здравствуйте, %s!\n\n"+
+		s.notify(owner.Email, i18n.T(owner.Lang, "Компания не прошла проверку: %s", c.Name), i18n.T(owner.Lang, "Здравствуйте, %s!\n\n"+
 			"Карточка «%s» не прошла проверку. %s\n\n"+
-			"Поправьте карточку — после сохранения она снова уйдёт на модерацию:\n%s/edit\n", owner.Name, c.Name, reason, page))
+			"Поправьте карточку — после сохранения она снова уйдёт на модерацию:\n%s\n", owner.Name, c.Name, reason, page+"/edit"))
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"aikz/internal/i18n"
 	"aikz/internal/store"
 )
 
@@ -18,7 +19,7 @@ type sitemapURL struct {
 }
 
 // sitemap отдаёт карту сайта для поисковиков: каталог, услуги и города, в которых есть
-// компании, новости и опубликованные компании.
+// компании, новости и опубликованные компании — на каждом языке.
 func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 	cat, companies, err := s.listed(r)
 	if err != nil {
@@ -29,18 +30,22 @@ func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 	set := struct {
 		XMLName xml.Name     `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 urlset"`
 		URLs    []sitemapURL `xml:"url"`
-	}{URLs: []sitemapURL{{Loc: s.BaseURL + "/"}, {Loc: s.BaseURL + "/news"}}}
+	}{}
+	add := func(path, lastMod string) {
+		for _, lang := range i18n.Langs {
+			set.URLs = append(set.URLs, sitemapURL{Loc: s.link(lang, path), LastMod: lastMod})
+		}
+	}
+	add("/", "")
+	add("/news", "")
 	for _, c := range cat.Categories {
-		set.URLs = append(set.URLs, sitemapURL{Loc: s.BaseURL + "/services/" + c.Slug})
+		add("/services/"+c.Slug, "")
 	}
 	for _, c := range cat.Cities {
-		set.URLs = append(set.URLs, sitemapURL{Loc: s.BaseURL + "/cities/" + c.Slug})
+		add("/cities/"+c.Slug, "")
 	}
 	for _, c := range companies {
-		set.URLs = append(set.URLs, sitemapURL{
-			Loc:     s.BaseURL + "/companies/" + c.Slug,
-			LastMod: c.UpdatedAt.UTC().Format(time.RFC3339),
-		})
+		add("/companies/"+c.Slug, c.UpdatedAt.UTC().Format(time.RFC3339))
 	}
 	body, err := xml.Marshal(set)
 	if err != nil {
@@ -64,7 +69,7 @@ func (s *Server) robots(w http.ResponseWriter, r *http.Request) {
 
 // listed — опубликованные компании и каталог, в котором остались только услуги с компаниями.
 func (s *Server) listed(r *http.Request) (*catalogData, []store.Company, error) {
-	cat, err := s.catalogData(r.Context())
+	cat, err := s.catalogData(r.Context(), i18n.RU)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -105,7 +110,7 @@ func (s *Server) llms(w http.ResponseWriter, r *http.Request) {
 		link(c.Name, "/companies/"+c.Slug, strings.Trim(c.City+". "+c.Tagline, ". "))
 	}
 	b.WriteString("\n## Вопросы и ответы\n\n")
-	for _, f := range faq {
+	for _, f := range faq[i18n.RU] {
 		b.WriteString("### " + f.Q + "\n\n" + f.A + "\n\n")
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

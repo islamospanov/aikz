@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"aikz/internal/i18n"
 	"aikz/internal/store"
 )
 
@@ -46,13 +47,14 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := http.StatusOK
-	p := &page{Site: siteName, Title: siteName, NoIndex: true}
+	lang, clean := i18n.Split(clean)
+	p := &page{Lang: lang, Site: i18n.T(lang, siteName), Title: i18n.T(lang, siteName), NoIndex: true}
 	if !privatePage(clean) {
 		if to := oldFilterURL(r, clean); to != "" {
-			http.Redirect(w, r, to, http.StatusMovedPermanently)
+			http.Redirect(w, r, i18n.Prefix(lang)+to, http.StatusMovedPermanently)
 			return
 		}
-		switch found, err := s.publicPage(r, clean); {
+		switch found, err := s.publicPage(r, lang, clean); {
 		case err == nil:
 			p = found
 		case errors.Is(err, store.ErrNotFound):
@@ -68,9 +70,9 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		p.Boot = nil
 	}
 	var head, body bytes.Buffer
-	err = pages.ExecuteTemplate(&head, "head", p)
+	err = pages[lang].ExecuteTemplate(&head, "head", p)
 	if err == nil && (p.Catalog != nil || p.News != nil) {
-		err = pages.ExecuteTemplate(&body, "body", p)
+		err = pages[lang].ExecuteTemplate(&body, "body", p)
 	}
 	if err != nil {
 		slog.Error("шаблон страницы", "path", clean, "err", err)
@@ -79,6 +81,7 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	}
 	out := reDesc.ReplaceAllLiteralString(string(data), "")
 	out = reTitle.ReplaceAllLiteralString(out, head.String())
+	out = strings.Replace(out, `<html lang="ru">`, `<html lang="`+lang+`">`, 1)
 	out = strings.Replace(out, `<div id="root"></div>`, `<div id="root">`+body.String()+`</div>`, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")

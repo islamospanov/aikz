@@ -100,7 +100,7 @@ func TestOutreachInvite(t *testing.T) {
 
 	user := func(name string) *http.Cookie {
 		email := fmt.Sprintf("%s-%d@example.com", name, n)
-		u, err := st.CreateUser(ctx, email, "Тест", hash)
+		u, err := st.CreateUser(ctx, email, "Тест", hash, "ru")
 		if err != nil {
 			t.Fatal(err)
 		}

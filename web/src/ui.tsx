@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { type Category, type Company, type NewsItem, plural, timeAgo } from "./api";
+import { type Category, type Company, type NewsItem, useCatalog } from "./api";
+import { count, rich, t, timeAgo } from "./i18n";
 
 export function Stars({ value }: { value: number }) {
   const full = Math.round(value);
   return (
-    <span className="stars" role="img" aria-label={`Оценка ${value.toFixed(1)} из 5`}>
+    <span className="stars" role="img" aria-label={t("Оценка {n} из 5", { n: value.toFixed(1) })}>
       {"★".repeat(full)}
       <span className="stars-off">{"★".repeat(5 - full)}</span>
     </span>
@@ -13,11 +14,11 @@ export function Stars({ value }: { value: number }) {
 }
 
 export function Rating({ company }: { company: Company }) {
-  if (company.reviews === 0) return <span className="muted">Отзывов пока нет</span>;
+  if (company.reviews === 0) return <span className="muted">{t("Отзывов пока нет")}</span>;
   return (
     <span className="rating">
       <Stars value={company.rating} /> <b>{company.rating.toFixed(1)}</b>
-      <span className="muted"> · {plural(company.reviews, "отзыв", "отзыва", "отзывов")}</span>
+      <span className="muted"> · {count(company.reviews, "reviews")}</span>
     </span>
   );
 }
@@ -58,20 +59,21 @@ export function Tags({ slugs, categories, links }: { slugs: string[]; categories
 export function UnverifiedBadge({ company }: { company: Company }) {
   if (company.claimed) return null;
   return (
-    <span className="badge badge-unverified" title="Карточку составила редакция каталога по открытым источникам. Компания её пока не подтвердила.">
-      Не подтверждена компанией
+    <span className="badge badge-unverified" title={t("Карточку составила редакция каталога по открытым источникам. Компания её пока не подтвердила.")}>
+      {t("Не подтверждена компанией")}
     </span>
   );
 }
 
 export function CompanyCard({ company, categories }: { company: Company; categories?: Category[] }) {
+  const cities = useCatalog().data?.cities;
   return (
     <Link className="card company-card" to={`/companies/${company.slug}`}>
       <div className="company-card-head">
         <Avatar name={company.name} />
         <div>
           <h3>{company.name}</h3>
-          <span className="muted">{company.city}</span>
+          <span className="muted">{cities?.find((c) => c.name === company.city)?.label ?? company.city}</span>
         </div>
       </div>
       <p>{company.tagline}</p>
@@ -101,26 +103,26 @@ export function NewsRow({ item, action }: { item: NewsItem; action?: ReactNode }
 
 export const StatusBadge = ({ status }: { status: Company["status"] }) => (
   <span className={`badge badge-${status}`}>
-    {{ pending: "На модерации", published: "Опубликована", rejected: "Отклонена" }[status]}
+    {{ pending: t("На модерации"), published: t("Опубликована"), rejected: t("Отклонена") }[status]}
   </span>
 );
 
 export function NotFound() {
   return (
     <div className="wrap narrow pad">
-      <h1>Такой страницы нет</h1>
+      <h1>{t("Такой страницы нет")}</h1>
       <p>
-        Возможно, ссылка устарела. <Link to="/">Перейти в каталог</Link>
+        {rich("Возможно, ссылка устарела. <a>Перейти в каталог</a>", { a: (s) => <Link to="/">{s}</Link> })}
       </p>
     </div>
   );
 }
 
-export const Loading = () => <p className="muted pad">Загружаем…</p>;
+export const Loading = () => <p className="muted pad">{t("Загружаем…")}</p>;
 
 export const Failure = ({ error }: { error: unknown }) => (
   <p className="error pad" role="alert">
-    {error instanceof Error ? error.message : "Не удалось загрузить"}
+    {error instanceof Error ? error.message : t("Не удалось загрузить")}
   </p>
 );
 

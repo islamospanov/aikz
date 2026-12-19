@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router-dom";
-import { api, type Company, formatDate, type ServiceRequest, useMe } from "../api";
+import { api, type Company, type ServiceRequest, useMe } from "../api";
+import { formatDate, rich, t } from "../i18n";
 import { Failure, Loading, Rating, StatusBadge } from "../ui";
 import { loginLink } from "./Auth";
 
@@ -46,14 +47,16 @@ export function Cabinet() {
 
   return (
     <div className="wrap narrow page">
-      <h1>Кабинет</h1>
+      <h1>{t("Кабинет")}</h1>
       <p className="lead">{me.data.name} · {me.data.email}</p>
 
-      <h2 className="section-title">Мои компании</h2>
+      <h2 className="section-title">{t("Мои компании")}</h2>
       {companies.length === 0 ? (
         <p className="muted">
-          Вы пока не представляете ни одну компанию. <Link to="/add">Добавить компанию</Link> или найти свою в каталоге
-          и нажать «Это ваша компания?».
+          {rich(
+            "Вы пока не представляете ни одну компанию. <a>Добавьте компанию</a> или найдите свою в каталоге и нажмите «Это ваша компания?».",
+            { a: (s) => <Link to="/add">{s}</Link> },
+          )}
         </p>
       ) : (
         <div className="stack">
@@ -64,17 +67,17 @@ export function Cabinet() {
                   <b>{c.name}</b>
                 </Link>{" "}
                 <StatusBadge status={c.status} />
-                {c.draftStatus === "pending" && <span className="badge badge-pending">Изменения на проверке</span>}
-                {c.draftStatus === "rejected" && <span className="badge badge-rejected">Изменения отклонены</span>}
+                {c.draftStatus === "pending" && <span className="badge badge-pending">{t("Изменения на проверке")}</span>}
+                {c.draftStatus === "rejected" && <span className="badge badge-rejected">{t("Изменения отклонены")}</span>}
                 <div>
                   <Rating company={c} />
                 </div>
                 {c.status === "rejected" && c.moderationNote && (
-                  <p className="muted">Причина отказа: {c.moderationNote}</p>
+                  <p className="muted">{t("Причина отказа: {note}", { note: c.moderationNote })}</p>
                 )}
               </div>
               <Link className="btn btn-ghost btn-small" to={`/companies/${c.slug}/edit`}>
-                Редактировать
+                {t("Редактировать")}
               </Link>
             </div>
           ))}
@@ -84,16 +87,16 @@ export function Cabinet() {
       {companies.length > 0 && (
         <>
           <h2 className="section-title">
-            Заявки клиентов<span className="count">{inbox.length}</span>
+            {t("Заявки клиентов")}<span className="count">{inbox.length}</span>
           </h2>
-          {inbox.length === 0 ? <p className="muted">Заявок пока нет.</p> : <RequestList items={inbox} incoming />}
+          {inbox.length === 0 ? <p className="muted">{t("Заявок пока нет.")}</p> : <RequestList items={inbox} incoming />}
         </>
       )}
 
-      <h2 className="section-title">Мои заявки</h2>
+      <h2 className="section-title">{t("Мои заявки")}</h2>
       {sent.length === 0 ? (
         <p className="muted">
-          Вы ещё не обращались к компаниям. <Link to="/">Выбрать в каталоге</Link>
+          {rich("Вы ещё не обращались к компаниям. <a>Выбрать в каталоге</a>", { a: (s) => <Link to="/">{s}</Link> })}
         </p>
       ) : (
         <RequestList items={sent} incoming={false} />

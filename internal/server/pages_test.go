@@ -24,10 +24,11 @@ func TestPublicPages(t *testing.T) {
 	}
 	n := time.Now().UnixNano()
 	city := fmt.Sprintf("Город %d", n)
+	year := 2019
 	add := func(name, status string) *store.Company {
 		t.Helper()
 		c := &store.Company{Name: fmt.Sprintf("%s %d", name, n), Tagline: "Боты </script><b>", Description: "Первый абзац\nВторой абзац",
-			City: city, Phone: "+7 700 000 00 01", Status: status, Categories: []string{"chatbots"}}
+			City: city, Phone: "+7 700 000 00 01", FoundedYear: &year, Status: status, Categories: []string{"chatbots"}}
 		if err := st.SaveCompany(t.Context(), c); err != nil {
 			t.Fatal(err)
 		}
@@ -42,11 +43,17 @@ func TestPublicPages(t *testing.T) {
 		code     int
 		contains []string
 	}{
-		{"/", 200, []string{pub.Name, `href="http://aikz.test/"`, faq[0].Q, `id="boot"`}},
+		{"/", 200, []string{pub.Name, `href="http://aikz.test/"`, faq["ru"][0].Q, `id="boot"`}},
 		{"/services/chatbots", 200, []string{pub.Name, "Чат-боты и ассистенты: компании Казахстана", `href="http://aikz.test/services/chatbots"`}},
 		{"/cities/" + citySlug, 200, []string{pub.Name, "ИИ-компании: " + city}},
 		{"/companies/" + pub.Slug, 200, []string{"<h1>" + pub.Name, "<p>Второй абзац</p>", "/cities/" + citySlug, `"@type":"Organization"`}},
 		{"/news", 200, []string{"Новости об искусственном интеллекте"}},
+		{"/kk", 200, []string{pub.Name, `href="http://aikz.test/kk"`, `hreflang="en" href="http://aikz.test/en"`, `hreflang="x-default" href="http://aikz.test/"`, faq["kk"][0].Q, "Чат-боттар мен ассистенттер"}},
+		{"/en/services/chatbots", 200, []string{"Chatbots and assistants: companies in Kazakhstan", `href="http://aikz.test/en/services/chatbots"`, `href="/en/companies/` + pub.Slug}},
+		{"/en/companies/" + pub.Slug, 200, []string{"In business since 2019", "Not confirmed by the company", "/en/cities/" + citySlug}},
+		{"/kk/news", 200, []string{"Жасанды интеллект жаңалықтары"}},
+		{"/en/login", 200, []string{"noindex", "AI companies of Kazakhstan"}},
+		{"/en/nope", 404, []string{"noindex"}},
 		{"/login", 200, []string{"noindex", `<div id="root"></div>`}},
 		{"/companies/" + pending.Slug, 404, []string{"noindex"}},
 		{"/services/nope", 404, []string{"noindex"}},

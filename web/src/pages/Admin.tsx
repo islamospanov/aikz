@@ -8,9 +8,7 @@ import {
   type Company,
   type CompanyFields,
   type Draft,
-  formatDate,
   type Outreach,
-  plural,
   type Review,
   type ServiceRequest,
   type Source,
@@ -18,6 +16,7 @@ import {
   useCatalog,
   useMe,
 } from "../api";
+import { formatDate, plural } from "../i18n";
 import { Failure, Field, Loading, Stars, StatusBadge } from "../ui";
 import { loginLink } from "./Auth";
 import { RequestList } from "./Cabinet";

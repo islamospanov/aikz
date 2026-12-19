@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aikz/internal/auth"
+	"aikz/internal/i18n"
 )
 
 var (
@@ -59,28 +60,35 @@ type User struct {
 	Name          string `json:"name"`
 	Role          string `json:"role"`
 	EmailVerified bool   `json:"emailVerified"`
+	Lang          string `json:"-"` // язык писем
 	PasswordHash  string `json:"-"`
 }
 
 func (u *User) Admin() bool { return u != nil && u.Role == "admin" }
 
 // userCols — поля пользователя в порядке scanUser; u — псевдоним таблицы users.
-const userCols = `u.id, u.email, u.name, u.role, u.email_verified_at IS NOT NULL`
+const userCols = `u.id, u.email, u.name, u.role, u.email_verified_at IS NOT NULL, u.lang`
 
 func scanUser(row pgx.Row, extra ...any) (*User, error) {
 	u := &User{}
-	err := row.Scan(append([]any{&u.ID, &u.Email, &u.Name, &u.Role, &u.EmailVerified}, extra...)...)
+	err := row.Scan(append([]any{&u.ID, &u.Email, &u.Name, &u.Role, &u.EmailVerified, &u.Lang}, extra...)...)
 	return u, notFound(err)
 }
 
-func (s *Store) CreateUser(ctx context.Context, email, name, hash string) (*User, error) {
-	u := &User{Email: email, Name: name, Role: "user"}
-	err := s.db.QueryRow(ctx, `INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING id`,
-		email, name, hash).Scan(&u.ID)
+func (s *Store) CreateUser(ctx context.Context, email, name, hash, lang string) (*User, error) {
+	u := &User{Email: email, Name: name, Role: "user", Lang: lang}
+	err := s.db.QueryRow(ctx, `INSERT INTO users (email, name, password_hash, lang) VALUES ($1, $2, $3, $4) RETURNING id`,
+		email, name, hash, lang).Scan(&u.ID)
 	if isUnique(err) {
 		return nil, ErrConflict
 	}
 	return u, err
+}
+
+// SetUserLang запоминает язык, на котором слать письма.
+func (s *Store) SetUserLang(ctx context.Context, id int64, lang string) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET lang = $2 WHERE id = $1 AND lang <> $2`, id, lang)
+	return err
 }
 
 // EnsureAdmin заводит администратора из окружения или обновляет ему пароль и роль.
@@ -229,8 +237,14 @@ type Category struct {
 	Intro string `json:"intro"` // вступление на странице услуги
 }
 
-func (s *Store) Categories(ctx context.Context) ([]Category, error) {
-	rows, err := s.db.Query(ctx, `SELECT slug, name, intro FROM categories ORDER BY position, name`)
+// translated — SQL-выражение: столбец на языке из параметра arg, а без перевода — русский.
+func translated(col, arg string) string {
+	return fmt.Sprintf(`COALESCE(NULLIF(CASE %[2]s WHEN 'kk' THEN %[1]s_kk WHEN 'en' THEN %[1]s_en END, ''), %[1]s)`, col, arg)
+}
+
+func (s *Store) Categories(ctx context.Context, lang string) ([]Category, error) {
+	rows, err := s.db.Query(ctx, `SELECT slug, `+translated("name", "$1::text")+`, `+translated("intro", "$1::text")+`
+		FROM categories ORDER BY position, name`, lang)
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +303,9 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 		add(`c.status = ?`, f.Status)
 	}
 	if f.Query != "" {
-		add(`(c.name ILIKE '%' || ? || '%' OR c.tagline ILIKE '%' || ? || '%' OR c.description ILIKE '%' || ? || '%')`,
+		add(`(c.name ILIKE '%' || ? || '%' OR c.tagline ILIKE '%' || ? || '%' OR c.description ILIKE '%' || ? || '%'
+			OR EXISTS (SELECT 1 FROM company_categories x JOIN categories k ON k.slug = x.category_slug
+				WHERE x.company_id = c.id AND concat_ws(' ', k.name, k.name_kk, k.name_en) ILIKE '%' || ? || '%'))`,
 			strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Query))
 	}
 	if f.Category != "" {
@@ -348,12 +364,13 @@ func (s *Store) Company(ctx context.Context, f CompanyFilter) (*Company, error) 
 
 // City — город и его адрес: /cities/<slug>.
 type City struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`  // как в карточках; по нему фильтруют
+	Label string `json:"label"` // на языке страницы
 }
 
 // Cities — города опубликованных компаний, для фильтра и страниц городов.
-func (s *Store) Cities(ctx context.Context) ([]City, error) {
+func (s *Store) Cities(ctx context.Context, lang string) ([]City, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT city FROM companies WHERE status = 'published' AND city <> '' ORDER BY 1`)
 	if err != nil {
 		return nil, err
@@ -361,7 +378,7 @@ func (s *Store) Cities(ctx context.Context) ([]City, error) {
 	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	out := make([]City, 0, len(names))
 	for _, name := range names {
-		out = append(out, City{Slug: Slugify(name), Name: name})
+		out = append(out, City{Slug: Slugify(name), Name: name, Label: i18n.City(lang, name)})
 	}
 	return out, err
 }
@@ -900,18 +917,27 @@ func (s *Store) KnownNews(ctx context.Context, urls []string) (map[string]bool, 
 	return known, err
 }
 
-func (s *Store) AddNews(ctx context.Context, sourceID int64, url, title, summary string, published time.Time, relevant bool) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO news (source_id, url, title, summary, published_at, relevant)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (url) DO NOTHING`, sourceID, url, title, summary, published, relevant)
+// NewsText — заголовок и резюме статьи. Пустой перевод — в ленте будет русский текст.
+type NewsText struct {
+	Title, Summary     string
+	TitleKK, SummaryKK string
+	TitleEN, SummaryEN string
+}
+
+func (s *Store) AddNews(ctx context.Context, sourceID int64, url string, t NewsText, published time.Time, relevant bool) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO news (source_id, url, title, summary, published_at, relevant, title_kk, summary_kk, title_en, summary_en)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (url) DO NOTHING`,
+		sourceID, url, t.Title, t.Summary, published, relevant, t.TitleKK, t.SummaryKK, t.TitleEN, t.SummaryEN)
 	return err
 }
 
 // ListNews — лента по убыванию даты. withHidden — для админки.
-func (s *Store) ListNews(ctx context.Context, offset, limit int, withHidden bool) ([]News, error) {
-	rows, err := s.db.Query(ctx, `SELECT n.id, s.name, n.url, n.title, n.summary, n.published_at, n.hidden
+func (s *Store) ListNews(ctx context.Context, lang string, offset, limit int, withHidden bool) ([]News, error) {
+	rows, err := s.db.Query(ctx, `SELECT n.id, s.name, n.url, `+translated("n.title", "$4::text")+`, `+translated("n.summary", "$4::text")+`,
+			n.published_at, n.hidden
 		FROM news n JOIN news_sources s ON s.id = n.source_id
 		WHERE n.relevant AND (NOT n.hidden OR $3)
-		ORDER BY n.published_at DESC, n.id DESC OFFSET $1 LIMIT $2`, offset, limit, withHidden)
+		ORDER BY n.published_at DESC, n.id DESC OFFSET $1 LIMIT $2`, offset, limit, withHidden, lang)
 	if err != nil {
 		return nil, err
 	}

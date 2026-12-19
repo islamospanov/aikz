@@ -1,7 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, type Company, type NewsItem, plural, useCatalog, useTitle } from "../api";
+import { api, type Company, type NewsItem, useCatalog, useTitle } from "../api";
+import { count, rich, t } from "../i18n";
 import { useTrackSearch } from "../track";
 import { CompanyCard, Failure, Loading, NewsRow, NotFound } from "../ui";
 
@@ -37,21 +38,23 @@ export function Home() {
   };
 
   const h1 = service
-    ? `${service.name}: компании Казахстана`
+    ? t("{name}: компании Казахстана", { name: service.name })
     : cityPage
-      ? `ИИ-компании: ${cityPage.name}`
-      : "Кто внедряет ИИ в Казахстане";
+      ? t("ИИ-компании: {city}", { city: cityPage.label })
+      : t("Кто внедряет ИИ в Казахстане");
   const lead = service
     ? service.intro
     : cityPage
-      ? `Кто внедряет и интегрирует ИИ: ${cityPage.name}. Выберите услугу, сравните компании по отзывам и оставьте заявку.`
-      : "Компании, которые делают чат-ботов, компьютерное зрение, аналитику, автоматизацию и интеграцию ИИ. Сравните по отзывам и оставьте заявку — без звонков и поиска контактов.";
+      ? t("Кто внедряет и интегрирует ИИ: {city}. Выберите услугу, сравните компании по отзывам и оставьте заявку.", {
+          city: cityPage.label,
+        })
+      : t("Компании, которые делают чат-ботов, компьютерное зрение, аналитику, автоматизацию и интеграцию ИИ. Сравните по отзывам и оставьте заявку — без звонков и поиска контактов.");
   useTitle(
     service
-      ? `${h1} — отзывы и заявка`
+      ? t("{title} — отзывы и заявка", { title: h1 })
       : cityPage
-        ? `${h1} — услуги, отзывы и заявка`
-        : "ИИ-компании Казахстана: у кого заказать внедрение и интеграцию ИИ",
+        ? t("{title} — услуги, отзывы и заявка", { title: h1 })
+        : t("ИИ-компании Казахстана: у кого заказать внедрение и интеграцию ИИ"),
   );
 
   const search = useDeferredValue(q.trim());
@@ -80,21 +83,23 @@ export function Home() {
               type="search"
               value={q}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Название или задача: «чат-бот», «прогноз спроса»"
-              aria-label="Поиск по компаниям"
+              placeholder={t("Название или задача: «чат-бот», «прогноз спроса»")}
+              aria-label={t("Поиск по компаниям")}
             />
             {(catalog.data?.cities.length ?? 0) > 1 && (
-              <select value={city} onChange={(e) => navigate(url(category, e.target.value), { replace: true })} aria-label="Город">
-                <option value="">Все города</option>
+              <select value={city} onChange={(e) => navigate(url(category, e.target.value), { replace: true })} aria-label={t("Город")}>
+                <option value="">{t("Все города")}</option>
                 {catalog.data!.cities.map((c) => (
-                  <option key={c.slug}>{c.name}</option>
+                  <option key={c.slug} value={c.name}>
+                    {c.label}
+                  </option>
                 ))}
               </select>
             )}
           </div>
-          <div className="chips" role="group" aria-label="Услуги">
+          <div className="chips" role="group" aria-label={t("Услуги")}>
             <Link className={category ? "chip" : "chip is-on"} to={url("", city)}>
-              Все услуги
+              {t("Все услуги")}
             </Link>
             {catalog.data?.categories.map((c) => (
               <Link
@@ -112,7 +117,7 @@ export function Home() {
       <div className="wrap home">
         <section>
           <h2 className="section-title">
-            {filtered ? "Найдено" : "Компании"}
+            {filtered ? t("Найдено") : t("Компании")}
             {companies.data && <span className="count">{companies.data.length}</span>}
           </h2>
           {companies.isPending ? (
@@ -123,16 +128,16 @@ export function Home() {
             <div className="empty">
               {filtered ? (
                 <>
-                  <p>По такому запросу компаний нет.</p>
+                  <p>{t("По такому запросу компаний нет.")}</p>
                   <Link className="btn btn-ghost" to="/">
-                    Сбросить фильтры
+                    {t("Сбросить фильтры")}
                   </Link>
                 </>
               ) : (
                 <>
-                  <p>В каталоге пока нет компаний.</p>
+                  <p>{t("В каталоге пока нет компаний.")}</p>
                   <Link className="btn" to="/add">
-                    Добавить первую
+                    {t("Добавить первую")}
                   </Link>
                 </>
               )}
@@ -146,17 +151,20 @@ export function Home() {
           )}
           {companies.data && companies.data.length > 0 && (
             <p className="muted add-hint">
-              {plural(companies.data.length, "компания", "компании", "компаний")} в списке. Не нашли свою?{" "}
-              <Link to="/add">Добавьте её</Link> — это бесплатно.
+              {rich(
+                "{companies} в списке. Не нашли свою? <a>Добавьте её</a> — это бесплатно.",
+                { a: (s) => <Link to="/add">{s}</Link> },
+                { companies: count(companies.data.length, "companies") },
+              )}
             </p>
           )}
           {catalog.data && catalog.data.cities.length > 0 && (
             <>
-              <h2 className="section-title">По городам</h2>
+              <h2 className="section-title">{t("По городам")}</h2>
               <div className="chips">
                 {catalog.data.cities.map((c) => (
                   <Link key={c.slug} className="chip" to={`/cities/${c.slug}`}>
-                    {c.name}
+                    {c.label}
                   </Link>
                 ))}
               </div>
@@ -164,7 +172,7 @@ export function Home() {
           )}
           {home && catalog.data && (
             <>
-              <h2 className="section-title">Частые вопросы</h2>
+              <h2 className="section-title">{t("Частые вопросы")}</h2>
               <div className="faq">
                 {catalog.data.faq.map((f) => (
                   <div key={f.q}>
@@ -178,13 +186,13 @@ export function Home() {
         </section>
 
         <aside>
-          <h2 className="section-title">Новости ИИ</h2>
+          <h2 className="section-title">{t("Новости ИИ")}</h2>
           {news.isPending ? (
             <Loading />
           ) : news.isError ? (
             <Failure error={news.error} />
           ) : news.data.length === 0 ? (
-            <p className="muted">Лента собирается, загляните чуть позже.</p>
+            <p className="muted">{t("Лента собирается, загляните чуть позже.")}</p>
           ) : (
             <>
               <div className="news-list compact">
@@ -193,7 +201,7 @@ export function Home() {
                 ))}
               </div>
               <Link to="/news" className="more">
-                Все новости →
+                {t("Все новости →")}
               </Link>
             </>
           )}

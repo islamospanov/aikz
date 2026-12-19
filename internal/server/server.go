@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"mime"
 	"net"
@@ -15,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"aikz/internal/i18n"
 	"aikz/internal/mail"
 	"aikz/internal/store"
 )
@@ -114,17 +114,24 @@ func (s *Server) routes() {
 	})
 }
 
-// httpError — ошибка, текст которой можно показать пользователю.
+// httpError — ошибка, текст которой можно показать пользователю. Переводится при ответе.
 type httpError struct {
-	code int
-	msg  string
+	code   int
+	format string
+	args   []any
 }
 
-func (e *httpError) Error() string { return e.msg }
+func (e *httpError) Error() string { return i18n.T(i18n.RU, e.format, e.args...) }
 
 func fail(code int, format string, args ...any) error {
-	return &httpError{code: code, msg: fmt.Sprintf(format, args...)}
+	return &httpError{code: code, format: format, args: args}
 }
+
+// lang — язык запроса к API: фронт передаёт его заголовком.
+func lang(r *http.Request) string { return i18n.Parse(r.Header.Get("X-Lang")) }
+
+// link — полный адрес страницы на нужном языке, для писем.
+func (s *Server) link(lang, path string) string { return s.BaseURL + i18n.Path(lang, path) }
 
 // setCookie — значение контекста, через которое обработчик просит поставить cookie.
 type cookieKey struct{}
@@ -150,11 +157,11 @@ func (s *Server) handle(pattern string, access int, fn handler) {
 			}
 		}
 		if access >= signedIn && user == nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "войдите в аккаунт"})
+			s.fail(w, r, fail(http.StatusUnauthorized, "войдите в аккаунт"))
 			return
 		}
 		if access == verified && !user.EmailVerified && !user.Admin() {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "подтвердите почту: ссылка в письме, которое мы отправили при регистрации"})
+			s.fail(w, r, fail(http.StatusForbidden, "подтвердите почту: ссылка в письме, которое мы отправили при регистрации"))
 			return
 		}
 		if access == adminOnly && !user.Admin() {
@@ -180,12 +187,12 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var he *httpError
 	switch {
 	case errors.As(err, &he):
-		writeJSON(w, he.code, map[string]string{"error": he.msg})
+		writeJSON(w, he.code, map[string]string{"error": i18n.T(lang(r), he.format, he.args...)})
 	case errors.Is(err, store.ErrNotFound):
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "не найдено"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": i18n.T(lang(r), "не найдено")})
 	default:
 		slog.Error("запрос", "method", r.Method, "path", r.URL.Path, "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "что-то сломалось, попробуйте позже"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": i18n.T(lang(r), "что-то сломалось, попробуйте позже")})
 	}
 }
 

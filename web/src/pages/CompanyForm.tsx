@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, type Company, type Draft, useAct, useCatalog, useMe } from "../api";
+import { t } from "../i18n";
 import { Failure, Field, Loading } from "../ui";
 import { loginLink } from "./Auth";
 
@@ -43,7 +44,7 @@ export function CompanyForm() {
   if (me.isPending || (slug && existing.isPending)) return <Loading />;
   if (!me.data) return <Navigate to={loginLink(slug ? `/companies/${slug}/edit` : "/add")} replace />;
   if (existing.isError) return <Failure error={existing.error} />;
-  if (slug && !existing.data?.canManage) return <Failure error={new Error("Это не ваша компания")} />;
+  if (slug && !existing.data?.canManage) return <Failure error={new Error(t("Это не ваша компания"))} />;
 
   const bind = (key: Exclude<keyof typeof empty, "categories">) => ({
     value: form[key],
@@ -82,41 +83,43 @@ export function CompanyForm() {
   if (!company && !me.data.emailVerified && !admin) {
     return (
       <div className="wrap narrow page">
-        <h1>Добавить компанию</h1>
-        <p className="lead">Подать компанию можно после подтверждения почты: на неё придёт решение модератора.</p>
+        <h1>{t("Добавить компанию")}</h1>
+        <p className="lead">{t("Подать компанию можно после подтверждения почты: на неё придёт решение модератора.")}</p>
       </div>
     );
   }
   return (
     <div className="wrap narrow page">
-      <h1>{company ? "Редактировать карточку" : "Добавить компанию"}</h1>
+      <h1>{company ? t("Редактировать карточку") : t("Добавить компанию")}</h1>
       {moderated && (
         <p className="lead">
-          Изменения появятся в каталоге после проверки модератором — о решении напишем на почту. До этого в каталоге
-          останется текущая версия.
+          {t(
+            "Изменения появятся в каталоге после проверки модератором — о решении напишем на почту. До этого в каталоге останется текущая версия.",
+          )}
         </p>
       )}
       {moderated && draft?.status === "rejected" && (
         <p className="notice">
-          Прошлые изменения не прошли проверку.{draft.note && <> Причина: {draft.note}</>}
+          {t("Прошлые изменения не прошли проверку.")}
+          {draft.note && <> {t("Причина: {note}", { note: draft.note })}</>}
         </p>
       )}
       {!company && (
         <p className="lead">
           {admin
-            ? "Карточка появится в каталоге сразу, без представителя."
-            : "Размещение бесплатное. Модератор проверит карточку и опубликует её — о решении напишем на почту. Заявки клиентов будут приходить вам на почту и в кабинет."}
+            ? t("Карточка появится в каталоге сразу, без представителя.")
+            : t("Размещение бесплатное. Модератор проверит карточку и опубликует её — о решении напишем на почту. Заявки клиентов будут приходить вам на почту и в кабинет.")}
         </p>
       )}
       <form className="card form" onSubmit={submit}>
-        <Field label="Название">
+        <Field label={t("Название")}>
           <input required minLength={2} maxLength={100} {...bind("name")} />
         </Field>
-        <Field label="Коротко о компании" hint="Одна фраза для списка: что делаете и для кого. До 160 символов">
+        <Field label={t("Коротко о компании")} hint={t("Одна фраза для списка: что делаете и для кого. До 160 символов")}>
           <input required minLength={10} maxLength={160} {...bind("tagline")} />
         </Field>
         <fieldset className="field">
-          <legend className="field-label">Услуги</legend>
+          <legend className="field-label">{t("Услуги")}</legend>
           <div className="chips">
             {catalog.data?.categories.map((c) => (
               <button
@@ -131,39 +134,41 @@ export function CompanyForm() {
             ))}
           </div>
         </fieldset>
-        <Field label="Описание" hint="Какие задачи решаете, с кем работали, чем отличаетесь">
+        <Field label={t("Описание")} hint={t("Какие задачи решаете, с кем работали, чем отличаетесь")}>
           <textarea rows={8} required minLength={30} maxLength={5000} {...bind("description")} />
         </Field>
         <div className="cols">
-          <Field label="Город">
+          <Field label={t("Город")}>
             <input required minLength={2} maxLength={60} list="cities" {...bind("city")} />
             <datalist id="cities">
               {catalog.data?.cities.map((c) => (
-                <option key={c.slug} value={c.name} />
+                <option key={c.slug} value={c.name}>
+                  {c.label}
+                </option>
               ))}
             </datalist>
           </Field>
-          <Field label="Год основания">
+          <Field label={t("Год основания")}>
             <input type="number" min={1950} max={new Date().getFullYear()} {...bind("foundedYear")} />
           </Field>
         </div>
-        <h3>Контакты</h3>
-        <p className="field-hint">Нужен хотя бы один. На почту будут приходить заявки из каталога.</p>
+        <h3>{t("Контакты")}</h3>
+        <p className="field-hint">{t("Нужен хотя бы один. На почту будут приходить заявки из каталога.")}</p>
         <div className="cols">
-          <Field label="Сайт">
+          <Field label={t("Сайт")}>
             <input maxLength={200} placeholder="example.kz" {...bind("website")} />
           </Field>
-          <Field label="Почта для заявок">
+          <Field label={t("Почта для заявок")}>
             <input type="email" maxLength={200} {...bind("email")} />
           </Field>
-          <Field label="Телефон">
+          <Field label={t("Телефон")}>
             <input type="tel" maxLength={40} {...bind("phone")} />
           </Field>
           <Field label="Telegram">
             <input maxLength={60} placeholder="@company" {...bind("telegram")} />
           </Field>
           <Field label="Instagram">
-            <input maxLength={200} placeholder="@company или ссылка на профиль" {...bind("instagram")} />
+            <input maxLength={200} placeholder={t("@company или ссылка на профиль")} {...bind("instagram")} />
           </Field>
         </div>
         {act.error && (
@@ -172,7 +177,7 @@ export function CompanyForm() {
           </p>
         )}
         <button className="btn" disabled={act.busy}>
-          {company && !moderated ? "Сохранить" : admin ? "Опубликовать" : "Отправить на проверку"}
+          {company && !moderated ? t("Сохранить") : admin ? t("Опубликовать") : t("Отправить на проверку")}
         </button>
       </form>
     </div>

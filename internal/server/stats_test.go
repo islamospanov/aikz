@@ -25,7 +25,7 @@ func TestStats(t *testing.T) {
 	if err := st.EnsureAdmin(ctx, adminEmail, hash); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateUser(ctx, userEmail, "Тест", hash); err != nil {
+	if _, err := st.CreateUser(ctx, userEmail, "Тест", hash, "ru"); err != nil {
 		t.Fatal(err)
 	}
 	login := func(email string) *http.Cookie {
@@ -139,7 +139,7 @@ func TestStatsFunnel(t *testing.T) {
 	ctx := t.Context()
 	n := time.Now().UnixNano()
 	hash, _ := auth.HashPassword("password1")
-	owner, err := st.CreateUser(ctx, fmt.Sprintf("funnel-%d@example.com", n), "Тест", hash)
+	owner, err := st.CreateUser(ctx, fmt.Sprintf("funnel-%d@example.com", n), "Тест", hash, "ru")
 	if err != nil {
 		t.Fatal(err)
 	}

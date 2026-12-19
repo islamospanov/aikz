@@ -1,7 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { api, type Category, plural, timeAgo, useCatalog, useMe } from "../api";
+import { api, type Category, useCatalog, useMe } from "../api";
+import { plural, timeAgo } from "../i18n";
 import { Failure, Loading } from "../ui";
 import { loginLink } from "./Auth";
 

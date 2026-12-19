@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api, type NewsItem, useAct, useMe, useTitle } from "../api";
+import { t } from "../i18n";
 import { Failure, Loading, NewsRow } from "../ui";
 
 const PAGE = 20;
@@ -8,7 +9,7 @@ export function News() {
   const { data: me } = useMe();
   const admin = me?.role === "admin";
   const act = useAct();
-  useTitle("Новости об искусственном интеллекте — ИИ-компании Казахстана");
+  useTitle(`${t("Новости об искусственном интеллекте")} — ${t("ИИ-компании Казахстана")}`);
   const feed = useInfiniteQuery({
     queryKey: ["news", "feed", admin],
     queryFn: ({ pageParam }) =>
@@ -20,9 +21,11 @@ export function News() {
 
   return (
     <div className="wrap narrow page">
-      <h1>Новости об искусственном интеллекте</h1>
+      <h1>{t("Новости об искусственном интеллекте")}</h1>
       <p className="lead">
-        Собираем из казахстанских и мировых изданий. Короткое резюме пишет ИИ, полный текст — по ссылке на источник.
+        {t(
+          "Собираем из казахстанских и мировых изданий. Короткое резюме пишет ИИ, полный текст — по ссылке на источник.",
+        )}
       </p>
       {act.error && <p className="error">{act.error}</p>}
       {feed.isPending ? (
@@ -30,7 +33,7 @@ export function News() {
       ) : feed.isError ? (
         <Failure error={feed.error} />
       ) : items.length === 0 ? (
-        <p className="muted">Лента собирается, загляните чуть позже.</p>
+        <p className="muted">{t("Лента собирается, загляните чуть позже.")}</p>
       ) : (
         <div className="news-list">
           {items.map((n) => (
@@ -44,7 +47,7 @@ export function News() {
                     disabled={act.busy}
                     onClick={() => act.run(() => api("POST", `/admin/news/${n.id}/hidden`, { hidden: !n.hidden }))}
                   >
-                    {n.hidden ? "Вернуть в ленту" : "Скрыть"}
+                    {n.hidden ? t("Вернуть в ленту") : t("Скрыть")}
                   </button>
                 )
               }
@@ -54,7 +57,7 @@ export function News() {
       )}
       {feed.hasNextPage && (
         <button className="btn btn-ghost" disabled={feed.isFetchingNextPage} onClick={() => feed.fetchNextPage()}>
-          {feed.isFetchingNextPage ? "Загружаем…" : "Показать ещё"}
+          {feed.isFetchingNextPage ? t("Загружаем…") : t("Показать ещё")}
         </button>
       )}
     </div>

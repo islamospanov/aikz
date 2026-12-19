@@ -72,7 +72,7 @@ func TestPasswordResetVerifiesEmail(t *testing.T) {
 	s, st := testServer(t)
 	ctx := context.Background()
 	hash, _ := auth.HashPassword("old-password")
-	u, err := st.CreateUser(ctx, fmt.Sprintf("reset-verify-%d@example.com", time.Now().UnixNano()), "Тест", hash)
+	u, err := st.CreateUser(ctx, fmt.Sprintf("reset-verify-%d@example.com", time.Now().UnixNano()), "Тест", hash, "ru")
 	if err != nil {
 		t.Fatal(err)
 	}

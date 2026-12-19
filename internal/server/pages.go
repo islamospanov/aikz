@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"aikz/internal/i18n"
 	"aikz/internal/store"
 )
 
@@ -17,16 +18,34 @@ const siteName = "ИИ-компании Казахстана"
 //go:embed pages.html
 var pagesHTML string
 
-var months = [...]string{"января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"}
+// pages — шаблоны по языкам: t, date и ссылки уже знают свой язык.
+var pages = func() map[string]*template.Template {
+	out := map[string]*template.Template{}
+	for _, lang := range i18n.Langs {
+		out[lang] = template.Must(template.New("").Funcs(template.FuncMap{
+			"t":    func(ru string, args ...any) string { return i18n.T(lang, ru, args...) },
+			"date": func(t time.Time) string { return i18n.Date(lang, t) },
+			"year": func(y *int) int { return *y }, // иначе %d напечатает адрес
+			"base": func() string { return i18n.Prefix(lang) },
+			"home": func() string { return i18n.Path(lang, "/") },
+			"logo": func() template.HTML {
+				return template.HTML(strings.NewReplacer("<kz>", `<span class="logo-kz">`, "</kz>", "</span>").
+					Replace(i18n.T(lang, "ИИ-компании <kz>Казахстана</kz>")))
+			},
+			"lines": func(s string) []string {
+				return strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' })
+			},
+		}).Parse(pagesHTML))
+	}
+	return out
+}()
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{
-	"date": func(t time.Time) string {
-		return fmt.Sprintf("%d %s %d г.", t.Day(), months[t.Month()-1], t.Year())
-	},
-	"lines": func(s string) []string {
-		return strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' })
-	},
-}).Parse(pagesHTML))
+var ogLocales = map[string]string{i18n.RU: "ru_RU", i18n.KK: "kk_KZ", i18n.EN: "en_US"}
+
+// alternate — та же страница на другом языке.
+type alternate struct{ Lang, URL, Path, Label string }
+
+var langLabels = map[string]string{i18n.RU: "RU", i18n.KK: "ҚАЗ", i18n.EN: "EN"}
 
 // bootQuery — ответ API, вложенный в страницу: React берёт его вместо первого запроса.
 // Key совпадает с queryKey в web/src.
@@ -37,6 +56,8 @@ type bootQuery struct {
 
 // page — публичная страница: что попадёт в <head> и в #root.
 type page struct {
+	Lang, OGLocale                string
+	Alternates                    []alternate
 	Site, Title, Description, URL string
 	NoIndex                       bool
 	LD                            any // разметка schema.org
@@ -64,17 +85,25 @@ func (p *page) ServiceName(slug string) string {
 	return slug
 }
 
+// CityName — название города на языке страницы.
+func (p *page) CityName(ru string) string { return i18n.City(p.Lang, ru) }
+
+func (p *page) t(ru string, args ...any) string { return i18n.T(p.Lang, ru, args...) }
+
 type ld = map[string]any
 
 // publicPage собирает страницу для поиска. ErrNotFound — такой страницы нет.
-func (s *Server) publicPage(r *http.Request, path string) (*page, error) {
+func (s *Server) publicPage(r *http.Request, lang, path string) (*page, error) {
 	ctx := r.Context()
-	p := &page{Site: siteName, URL: s.BaseURL + path}
+	p := &page{Lang: lang, OGLocale: ogLocales[lang], Site: i18n.T(lang, siteName), URL: s.link(lang, path)}
+	for _, l := range i18n.Langs {
+		p.Alternates = append(p.Alternates, alternate{Lang: l, URL: s.link(l, path), Path: i18n.Path(l, path), Label: langLabels[l]})
+	}
 	if path == "/news" {
 		return p, s.newsPage(ctx, p)
 	}
 	var err error
-	if p.Catalog, err = s.catalogData(ctx); err != nil {
+	if p.Catalog, err = s.catalogData(ctx, lang); err != nil {
 		return nil, err
 	}
 	kind, slug, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
@@ -88,11 +117,11 @@ func (s *Server) publicPage(r *http.Request, path string) (*page, error) {
 }
 
 func (s *Server) newsPage(ctx context.Context, p *page) (err error) {
-	p.Title = "Новости об искусственном интеллекте — " + siteName
-	p.H1 = "Новости об искусственном интеллекте"
-	p.Lead = "Собираем из казахстанских и мировых изданий. Короткое резюме пишет ИИ, полный текст — по ссылке на источник."
+	p.H1 = p.t("Новости об искусственном интеллекте")
+	p.Title = p.H1 + " — " + p.Site
+	p.Lead = p.t("Собираем из казахстанских и мировых изданий. Короткое резюме пишет ИИ, полный текст — по ссылке на источник.")
 	p.Description = p.Lead
-	if p.News, err = s.Store.ListNews(ctx, 0, 20, false); err != nil {
+	if p.News, err = s.Store.ListNews(ctx, p.Lang, 0, 20, false); err != nil {
 		return err
 	}
 	p.Boot = []bootQuery{{[]any{"news", "feed", false}, ld{"pages": []any{p.News}, "pageParams": []int{0}}}}
@@ -116,8 +145,8 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 		}
 		c := p.Catalog.Categories[i]
 		f.Category, p.Service = c.Slug, c.Slug
-		p.H1 = c.Name + ": компании Казахстана"
-		p.Title = p.H1 + " — отзывы и заявка"
+		p.H1 = p.t("%s: компании Казахстана", c.Name)
+		p.Title = p.t("%s — отзывы и заявка", p.H1)
 		p.Lead, p.Description = c.Intro, c.Intro
 	case "cities":
 		f.City = ""
@@ -130,21 +159,22 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 		if f.City == "" {
 			return store.ErrNotFound
 		}
-		p.H1 = "ИИ-компании: " + f.City
-		p.Title = p.H1 + " — услуги, отзывы и заявка"
-		p.Lead = "Кто внедряет и интегрирует ИИ: " + f.City + ". Выберите услугу, сравните компании по отзывам и оставьте заявку."
+		city := i18n.City(p.Lang, f.City)
+		p.H1 = p.t("ИИ-компании: %s", city)
+		p.Title = p.t("%s — услуги, отзывы и заявка", p.H1)
+		p.Lead = p.t("Кто внедряет и интегрирует ИИ: %s. Выберите услугу, сравните компании по отзывам и оставьте заявку.", city)
 		p.Description = p.Lead
 	default:
 		p.Home = true
-		p.Title = "ИИ-компании Казахстана: у кого заказать внедрение и интеграцию ИИ"
-		p.Description = "Каталог компаний, которые внедряют искусственный интеллект в Казахстане: услуги, отзывы клиентов, заявка в один шаг и лента новостей об ИИ."
-		p.H1 = "Кто внедряет ИИ в Казахстане"
-		p.Lead = "Компании, которые делают чат-ботов, компьютерное зрение, аналитику, автоматизацию и интеграцию ИИ. Сравните по отзывам и оставьте заявку — без звонков и поиска контактов."
+		p.Title = p.t("ИИ-компании Казахстана: у кого заказать внедрение и интеграцию ИИ")
+		p.Description = p.t("Каталог компаний, которые внедряют искусственный интеллект в Казахстане: услуги, отзывы клиентов, заявка в один шаг и лента новостей об ИИ.")
+		p.H1 = p.t("Кто внедряет ИИ в Казахстане")
+		p.Lead = p.t("Компании, которые делают чат-ботов, компьютерное зрение, аналитику, автоматизацию и интеграцию ИИ. Сравните по отзывам и оставьте заявку — без звонков и поиска контактов.")
 	}
 	if p.Companies, err = s.Store.Companies(ctx, f); err != nil {
 		return err
 	}
-	if p.News, err = s.Store.ListNews(ctx, 0, 5, false); err != nil {
+	if p.News, err = s.Store.ListNews(ctx, p.Lang, 0, 5, false); err != nil {
 		return err
 	}
 	// Пустая страница услуги в поиске бесполезна: откроем её, когда появятся компании.
@@ -156,11 +186,11 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 	}
 	items := []ld{}
 	for i, c := range p.Companies {
-		items = append(items, ld{"@type": "ListItem", "position": i + 1, "name": c.Name, "url": s.BaseURL + "/companies/" + c.Slug})
+		items = append(items, ld{"@type": "ListItem", "position": i + 1, "name": c.Name, "url": s.link(p.Lang, "/companies/"+c.Slug)})
 	}
 	p.LD = ld{"@context": "https://schema.org", "@graph": []ld{
-		{"@type": "WebSite", "@id": s.BaseURL + "/#site", "url": s.BaseURL + "/", "name": siteName, "inLanguage": "ru"},
-		{"@type": "CollectionPage", "url": p.URL, "name": p.H1, "description": p.Description, "inLanguage": "ru",
+		{"@type": "WebSite", "@id": s.BaseURL + "/#site", "url": s.BaseURL + "/", "name": p.Site, "inLanguage": i18n.Langs},
+		{"@type": "CollectionPage", "url": p.URL, "name": p.H1, "description": p.Description, "inLanguage": p.Lang,
 			"isPartOf":   ld{"@id": s.BaseURL + "/#site"},
 			"mainEntity": ld{"@type": "ItemList", "numberOfItems": len(items), "itemListElement": items}},
 	}}
@@ -181,10 +211,10 @@ func (s *Server) companyPage(ctx context.Context, p *page, slug string) error {
 			p.City = &p.Catalog.Cities[i]
 		}
 	}
-	p.Title = c.Name + " — услуги ИИ, отзывы и контакты"
+	p.Title = p.t("%s — услуги ИИ, отзывы и контакты", c.Name)
 	p.Description = c.Tagline
 	if c.City != "" {
-		p.Description += ". " + c.City
+		p.Description += ". " + p.CityName(c.City)
 	}
 	p.Boot = []bootQuery{
 		{[]any{"catalog"}, p.Catalog},
@@ -201,7 +231,7 @@ func (s *Server) companyPage(ctx context.Context, p *page, slug string) error {
 	set("email", c.Email)
 	set("telephone", c.Phone)
 	if c.City != "" {
-		org["address"] = ld{"@type": "PostalAddress", "addressLocality": c.City}
+		org["address"] = ld{"@type": "PostalAddress", "addressLocality": p.CityName(c.City)}
 	}
 	if c.FoundedYear != nil {
 		org["foundingDate"] = fmt.Sprint(*c.FoundedYear)
@@ -226,9 +256,9 @@ func (s *Server) companyPage(ctx context.Context, p *page, slug string) error {
 	}
 	p.LD = ld{"@context": "https://schema.org", "@graph": []ld{
 		org,
-		{"@type": "WebPage", "url": p.URL, "name": p.Title, "inLanguage": "ru", "dateModified": c.UpdatedAt.UTC().Format(time.RFC3339), "mainEntity": ld{"@id": p.URL + "#company"}},
+		{"@type": "WebPage", "url": p.URL, "name": p.Title, "inLanguage": p.Lang, "dateModified": c.UpdatedAt.UTC().Format(time.RFC3339), "mainEntity": ld{"@id": p.URL + "#company"}},
 		{"@type": "BreadcrumbList", "itemListElement": []ld{
-			{"@type": "ListItem", "position": 1, "name": siteName, "item": s.BaseURL + "/"},
+			{"@type": "ListItem", "position": 1, "name": p.Site, "item": s.link(p.Lang, "/")},
 			{"@type": "ListItem", "position": 2, "name": c.Name, "item": p.URL},
 		}},
 	}}

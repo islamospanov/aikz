@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { lang, t } from "./i18n";
 
 export interface User {
   id: number;
@@ -17,7 +18,10 @@ export interface Category {
 
 export interface City {
   slug: string;
+  /** Как в карточках (по-русски): по нему фильтруют. */
   name: string;
+  /** На языке страницы. */
+  label: string;
 }
 
 export interface Catalog {
@@ -150,15 +154,15 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
       method,
       credentials: "same-origin",
       // Сервер принимает изменения только как JSON, даже без тела.
-      headers: method === "GET" ? undefined : { "Content-Type": "application/json" },
+      headers: { "X-Lang": lang, ...(method !== "GET" && { "Content-Type": "application/json" }) },
       body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
     });
   } catch {
-    throw new Error("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+    throw new Error(t("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз."));
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const text: string = data?.error ?? "Что-то сломалось, попробуйте позже";
+    const text: string = data?.error ?? t("Что-то сломалось, попробуйте позже");
     throw new Error(text.charAt(0).toUpperCase() + text.slice(1));
   }
   return data as T;
@@ -173,7 +177,7 @@ export const useCatalog = () =>
     staleTime: 5 * 60_000,
   });
 
-const SITE = "ИИ-компании Казахстана";
+const SITE = t("ИИ-компании Казахстана");
 
 /** Заголовок вкладки. У публичных страниц он должен совпадать с серверным (internal/server/pages.go). */
 export function useTitle(title: string | undefined) {
@@ -206,24 +210,4 @@ export function useAct() {
     }
   };
   return { run, error, busy };
-}
-
-const dateFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" });
-export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
-
-const rel = new Intl.RelativeTimeFormat("ru-RU", { numeric: "auto" });
-export function timeAgo(iso: string) {
-  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (min < 60) return rel.format(-Math.max(min, 1), "minute");
-  if (min < 24 * 60) return rel.format(-Math.round(min / 60), "hour");
-  if (min < 7 * 24 * 60) return rel.format(-Math.round(min / 1440), "day");
-  return formatDate(iso);
-}
-
-export function plural(n: number, one: string, few: string, many: string) {
-  const d = n % 10;
-  const h = n % 100;
-  if (d === 1 && h !== 11) return `${n} ${one}`;
-  if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return `${n} ${few}`;
-  return `${n} ${many}`;
 }

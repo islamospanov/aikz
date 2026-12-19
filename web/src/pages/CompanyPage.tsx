@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type MouseEvent, useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { api, type Company, type Draft, formatDate, type Review, useAct, useCatalog, useMe, useTitle, type User } from "../api";
+import { api, type Company, type Draft, type Review, useAct, useCatalog, useMe, useTitle, type User } from "../api";
+import { formatDate, rich, t } from "../i18n";
 import { Avatar, Failure, Field, Loading, Rating, Stars, StatusBadge, Tags, UnverifiedBadge } from "../ui";
 import { type Channel, trackContact, trackForm } from "../track";
 import { loginLink } from "./Auth";
@@ -55,7 +56,7 @@ export function CompanyPage() {
   const catalog = useCatalog();
   const detail = useQuery({ queryKey: ["company", slug], queryFn: () => api<Detail>("GET", `/companies/${slug}`) });
 
-  useTitle(detail.data && `${detail.data.company.name} — услуги ИИ, отзывы и контакты`);
+  useTitle(detail.data && t("{name} — услуги ИИ, отзывы и контакты", { name: detail.data.company.name }));
 
   if (detail.isPending) return <Loading />;
   if (detail.isError) return <Failure error={detail.error} />;
@@ -78,12 +79,12 @@ export function CompanyPage() {
           <p className="notice">
             <StatusBadge status={c.status} />{" "}
             {c.status === "pending"
-              ? "Карточку видите только вы. Она появится в каталоге после проверки."
-              : "Карточка не прошла проверку. Поправьте её — она вернётся на модерацию."}
+              ? t("Карточку видите только вы. Она появится в каталоге после проверки.")
+              : t("Карточка не прошла проверку. Поправьте её — она вернётся на модерацию.")}
             {c.status === "rejected" && c.moderationNote && (
               <>
                 <br />
-                <b>Причина:</b> {c.moderationNote}
+                <b>{t("Причина:")}</b> {c.moderationNote}
               </>
             )}
           </p>
@@ -91,11 +92,12 @@ export function CompanyPage() {
         {draft && (
           <p className="notice">
             {draft.status === "pending" ? (
-              <>Ваши изменения на проверке у модератора. До решения в каталоге эта версия карточки.</>
+              t("Ваши изменения на проверке у модератора. До решения в каталоге эта версия карточки.")
             ) : (
               <>
-                Изменения не прошли проверку{draft.note && <>: {draft.note}</>}. В каталоге осталась эта версия.{" "}
-                <Link to={`/companies/${c.slug}/edit`}>Поправить изменения</Link>
+                {t("Изменения не прошли проверку. В каталоге осталась эта версия.")}{" "}
+                {draft.note && <>{t("Причина: {note}", { note: draft.note })} </>}
+                <Link to={`/companies/${c.slug}/edit`}>{t("Поправить изменения")}</Link>
               </>
             )}
           </p>
@@ -106,11 +108,11 @@ export function CompanyPage() {
             <h1>{c.name}</h1>
             <p className="lead">{c.tagline}</p>
             <p className="company-facts">
-              {city ? <Link to={`/cities/${city.slug}`}>{c.city}</Link> : <span>{c.city}</span>}
-              {c.foundedYear && <span>Работает с {c.foundedYear} года</span>}
+              {city ? <Link to={`/cities/${city.slug}`}>{city.label}</Link> : <span>{c.city}</span>}
+              {c.foundedYear && <span>{t("Работает с {year} года", { year: c.foundedYear })}</span>}
               <Rating company={c} />
               <UnverifiedBadge company={c} />
-              <span>Обновлено {formatDate(c.updatedAt)}</span>
+              <span>{t("Обновлено {date}", { date: formatDate(c.updatedAt) })}</span>
             </p>
           </div>
         </header>
@@ -157,23 +159,23 @@ export function CompanyPage() {
 
         {c.status === "published" && (
           <a className="btn to-request" href="#request">
-            Оставить заявку
+            {t("Оставить заявку")}
           </a>
         )}
 
         {canManage && (
           <p>
             <Link className="btn btn-ghost" to={`/companies/${c.slug}/edit`}>
-              Редактировать карточку
+              {t("Редактировать карточку")}
             </Link>
           </p>
         )}
 
         <section>
           <h2 className="section-title">
-            Отзывы{reviews.length > 0 && <span className="count">{reviews.length}</span>}
+            {t("Отзывы")}{reviews.length > 0 && <span className="count">{reviews.length}</span>}
           </h2>
-          {reviews.length === 0 && <p className="muted">Отзывов пока нет. Работали с компанией? Расскажите, как всё прошло.</p>}
+          {reviews.length === 0 && <p className="muted">{t("Отзывов пока нет. Работали с компанией? Расскажите, как всё прошло.")}</p>}
           <div className="reviews">
             {reviews.map((r) => (
               <ReviewItem key={r.id} review={r} canReply={canManage} />
@@ -184,7 +186,7 @@ export function CompanyPage() {
               <ReviewForm company={c} existing={mine} key={mine?.id ?? 0} />
             ) : (
               <p>
-                <LoginLink>Войдите</LoginLink>, чтобы оставить отзыв.
+                {rich("<a>Войдите</a>, чтобы оставить отзыв.", { a: (s) => <LoginLink>{s}</LoginLink> })}
               </p>
             ))}
         </section>
@@ -216,13 +218,16 @@ function LoginLink({ children }: { children: string }) {
 function InviteDone({ company }: { company: Company }) {
   return (
     <div className="card form invite">
-      <h3>Карточка ваша</h3>
+      <h3>{t("Карточка ваша")}</h3>
       <p>
-        Теперь вы представитель «{company.name}». Заявки клиентов — в <Link to="/cabinet">кабинете</Link>. Добавьте почту
-        в карточку, чтобы новые заявки приходили и на неё.
+        {rich(
+          "Теперь вы представитель «{name}». Заявки клиентов — в <a>кабинете</a>. Добавьте почту в карточку, чтобы новые заявки приходили и на неё.",
+          { a: (s) => <Link to="/cabinet">{s}</Link> },
+          { name: company.name },
+        )}
       </p>
       <Link className="btn btn-small" to={`/companies/${company.slug}/edit`}>
-        Заполнить карточку
+        {t("Заполнить карточку")}
       </Link>
     </div>
   );
@@ -246,17 +251,20 @@ function InviteBox({
   const [comment, setComment] = useState("");
   return (
     <div className="card form invite">
-      <h3>Это ваша компания</h3>
+      <h3>{t("Это ваша компания")}</h3>
       <p>
-        Вы перешли по приглашению. Подтвердите карточку — откроются заявки клиентов, и вы сможете править описание и
-        отвечать на отзывы. Это бесплатно.
+        {t(
+          "Вы перешли по приглашению. Подтвердите карточку — откроются заявки клиентов, и вы сможете править описание и отвечать на отзывы. Это бесплатно.",
+        )}
       </p>
       {!me ? (
         <p>
-          <LoginLink>Войдите или зарегистрируйтесь</LoginLink>, затем вернитесь на эту страницу.
+          {rich("<a>Войдите или зарегистрируйтесь</a>, затем вернитесь на эту страницу.", {
+            a: (s) => <LoginLink>{s}</LoginLink>,
+          })}
         </p>
       ) : !me.emailVerified && me.role !== "admin" ? (
-        <p className="muted">Подтвердите почту по ссылке из письма, затем вернитесь на эту страницу.</p>
+        <p className="muted">{t("Подтвердите почту по ссылке из письма, затем вернитесь на эту страницу.")}</p>
       ) : (
         <form
           className="form"
@@ -270,7 +278,7 @@ function InviteBox({
             });
           }}
         >
-          <Field label="Кто вы в компании" hint="Необязательно: должность или роль">
+          <Field label={t("Кто вы в компании")} hint={t("Необязательно: должность или роль")}>
             <input maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
           </Field>
           {act.error && (
@@ -284,12 +292,12 @@ function InviteBox({
                   onDrop();
                 }}
               >
-                Запросить доступ без приглашения
+                {t("Запросить доступ без приглашения")}
               </button>
             </p>
           )}
           <button className="btn" disabled={act.busy}>
-            Подтвердить карточку
+            {t("Подтвердить карточку")}
           </button>
         </form>
       )}
@@ -306,8 +314,8 @@ function ReviewItem({ review: r, canReply }: { review: Review; canReply: boolean
         <b>{r.author}</b>
         <Stars value={r.rating} />
         {r.verified && (
-          <span className="badge badge-published" title="Автор оставлял этой компании заявку через каталог">
-            Обращался через каталог
+          <span className="badge badge-published" title={t("Автор оставлял этой компании заявку через каталог")}>
+            {t("Обращался через каталог")}
           </span>
         )}
         <time className="muted">{formatDate(r.createdAt)}</time>
@@ -315,14 +323,14 @@ function ReviewItem({ review: r, canReply }: { review: Review; canReply: boolean
       <p>{r.body}</p>
       {r.reply && reply === null && (
         <div className="reply">
-          <b>Ответ компании</b>
+          <b>{t("Ответ компании")}</b>
           <p>{r.reply}</p>
         </div>
       )}
       {canReply &&
         (reply === null ? (
           <button className="link" onClick={() => setReply(r.reply)}>
-            {r.reply ? "Изменить ответ" : "Ответить"}
+            {r.reply ? t("Изменить ответ") : t("Ответить")}
           </button>
         ) : (
           <form
@@ -337,16 +345,16 @@ function ReviewItem({ review: r, canReply }: { review: Review; canReply: boolean
               maxLength={2000}
               value={reply}
               onChange={(e) => setReply(e.target.value)}
-              aria-label="Ответ на отзыв"
+              aria-label={t("Ответ на отзыв")}
               autoFocus
             />
             {act.error && <p className="error">{act.error}</p>}
             <div className="row">
               <button className="btn btn-small" disabled={act.busy}>
-                Сохранить ответ
+                {t("Сохранить ответ")}
               </button>
               <button type="button" className="link" onClick={() => setReply(null)}>
-                Отмена
+                {t("Отмена")}
               </button>
             </div>
           </form>
@@ -366,15 +374,15 @@ function ReviewForm({ company, existing }: { company: Company; existing?: Review
   };
   return (
     <form className="card form" onSubmit={submit}>
-      <h3>{existing ? "Ваш отзыв" : "Оставить отзыв"}</h3>
-      <div className="star-input" role="radiogroup" aria-label="Оценка">
+      <h3>{existing ? t("Ваш отзыв") : t("Оставить отзыв")}</h3>
+      <div className="star-input" role="radiogroup" aria-label={t("Оценка")}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             type="button"
             key={n}
             role="radio"
             aria-checked={rating === n}
-            aria-label={`${n} из 5`}
+            aria-label={t("{n} из 5", { n })}
             className={n <= rating ? "is-on" : ""}
             onClick={() => setRating(n)}
           >
@@ -382,7 +390,7 @@ function ReviewForm({ company, existing }: { company: Company; existing?: Review
           </button>
         ))}
       </div>
-      <Field label="Что делали и как всё прошло">
+      <Field label={t("Что делали и как всё прошло")}>
         <textarea rows={4} required minLength={20} maxLength={3000} value={body} onChange={(e) => setBody(e.target.value)} />
       </Field>
       {act.error && (
@@ -390,9 +398,9 @@ function ReviewForm({ company, existing }: { company: Company; existing?: Review
           {act.error}
         </p>
       )}
-      {saved && !act.busy && <p className="success">Отзыв сохранён.</p>}
+      {saved && !act.busy && <p className="success">{t("Отзыв сохранён.")}</p>}
       <button className="btn" disabled={act.busy || rating === 0}>
-        {existing ? "Сохранить изменения" : "Опубликовать отзыв"}
+        {existing ? t("Сохранить изменения") : t("Опубликовать отзыв")}
       </button>
     </form>
   );
@@ -410,8 +418,8 @@ function RequestForm({ company, me }: { company: Company; me: User | null }) {
   if (sent) {
     return (
       <div className="card form">
-        <h3>Заявка отправлена</h3>
-        <p>Компания «{company.name}» получит её и свяжется с вами по указанному контакту.</p>
+        <h3>{t("Заявка отправлена")}</h3>
+        <p>{t("Компания «{name}» получит её и свяжется с вами по указанному контакту.", { name: company.name })}</p>
         <button
           className="btn btn-ghost"
           onClick={() => {
@@ -419,7 +427,7 @@ function RequestForm({ company, me }: { company: Company; me: User | null }) {
             setSent(false);
           }}
         >
-          Отправить ещё одну
+          {t("Отправить ещё одну")}
         </button>
       </div>
     );
@@ -433,14 +441,14 @@ function RequestForm({ company, me }: { company: Company; me: User | null }) {
       }}
       onFocus={() => trackForm(company.id)}
     >
-      <h3>Оставить заявку</h3>
-      <Field label="Как к вам обращаться">
+      <h3>{t("Оставить заявку")}</h3>
+      <Field label={t("Как к вам обращаться")}>
         <input required minLength={2} maxLength={80} autoComplete="name" {...bind("name")} />
       </Field>
-      <Field label="Телефон или почта">
+      <Field label={t("Телефон или почта")}>
         <input required minLength={5} maxLength={120} {...bind("contact")} />
       </Field>
-      <Field label="Что нужно сделать" hint="Опишите задачу своими словами — пары предложений достаточно">
+      <Field label={t("Что нужно сделать")} hint={t("Опишите задачу своими словами — пары предложений достаточно")}>
         <textarea rows={5} required minLength={20} maxLength={3000} {...bind("message")} />
       </Field>
       {/* Ловушка для ботов: людям поле не видно. */}
@@ -451,7 +459,7 @@ function RequestForm({ company, me }: { company: Company; me: User | null }) {
         </p>
       )}
       <button className="btn" disabled={act.busy}>
-        {act.busy ? "Отправляем…" : "Отправить заявку"}
+        {act.busy ? t("Отправляем…") : t("Отправить заявку")}
       </button>
     </form>
   );
@@ -462,17 +470,17 @@ function ClaimBox({ company, me }: { company: Company; me: User | null }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [comment, setComment] = useState("");
-  if (sent) return <p className="claim success">Заявка принята. Мы проверим её и откроем вам доступ к карточке.</p>;
+  if (sent) return <p className="claim success">{t("Заявка принята. Мы проверим её и откроем вам доступ к карточке.")}</p>;
   if (!open) {
     return (
       <p className="claim muted">
-        Это ваша компания?{" "}
+        {t("Это ваша компания?")}{" "}
         {me ? (
           <button className="link" onClick={() => setOpen(true)}>
-            Получить доступ к карточке
+            {t("Получить доступ к карточке")}
           </button>
         ) : (
-          <LoginLink>Войдите, чтобы управлять карточкой</LoginLink>
+          <LoginLink>{t("Войдите, чтобы управлять карточкой")}</LoginLink>
         )}
       </p>
     );
@@ -485,12 +493,12 @@ function ClaimBox({ company, me }: { company: Company; me: User | null }) {
         setSent(await act.run(() => api("POST", `/companies/${company.id}/claim`, { comment })));
       }}
     >
-      <Field label="Кто вы в компании" hint="Должность и как мы можем это проверить: рабочая почта, телефон с сайта">
+      <Field label={t("Кто вы в компании")} hint={t("Должность и как мы можем это проверить: рабочая почта, телефон с сайта")}>
         <textarea rows={3} required minLength={10} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
       {act.error && <p className="error">{act.error}</p>}
       <button className="btn btn-small" disabled={act.busy}>
-        Отправить на проверку
+        {t("Отправить на проверку")}
       </button>
     </form>
   );

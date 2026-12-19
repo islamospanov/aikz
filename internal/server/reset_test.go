@@ -60,7 +60,7 @@ func TestPasswordReset(t *testing.T) {
 	ctx := context.Background()
 	email := fmt.Sprintf("reset-%d@example.com", time.Now().UnixNano())
 	hash, _ := auth.HashPassword("old-password")
-	u, err := st.CreateUser(ctx, email, "Тест", hash)
+	u, err := st.CreateUser(ctx, email, "Тест", hash, "ru")
 	if err != nil {
 		t.Fatal(err)
 	}

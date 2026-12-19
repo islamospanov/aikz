@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type User, useAct, useMe } from "../api";
+import { rich, t } from "../i18n";
 import { Field } from "../ui";
 
 /** Куда вернуть после входа. Только свои адреса: чужой сайт в next не пройдёт. */
@@ -37,17 +38,17 @@ export function Auth() {
 
   return (
     <div className="wrap tiny page">
-      <h1>{isNew ? "Регистрация" : "Вход"}</h1>
+      <h1>{isNew ? t("Регистрация") : t("Вход")}</h1>
       <form className="card form" onSubmit={submit}>
-        <Field label="Почта">
+        <Field label={t("Почта")}>
           <input type="email" autoComplete="email" required {...bind("email")} />
         </Field>
         {isNew && (
-          <Field label="Имя" hint="Его увидят рядом с вашими отзывами">
+          <Field label={t("Имя")} hint={t("Его увидят рядом с вашими отзывами")}>
             <input autoComplete="name" required minLength={2} maxLength={60} {...bind("name")} />
           </Field>
         )}
-        <Field label="Пароль" hint={isNew ? "Не короче 8 символов" : undefined}>
+        <Field label={t("Пароль")} hint={isNew ? t("Не короче 8 символов") : undefined}>
           <input
             type="password"
             autoComplete={isNew ? "new-password" : "current-password"}
@@ -62,18 +63,18 @@ export function Auth() {
           </p>
         )}
         <button className="btn" disabled={act.busy}>
-          {isNew ? "Зарегистрироваться" : "Войти"}
+          {isNew ? t("Зарегистрироваться") : t("Войти")}
         </button>
         {!isNew && (
           <p className="center">
-            <Link to="/forgot">Забыли пароль?</Link>
+            <Link to="/forgot">{t("Забыли пароль?")}</Link>
           </p>
         )}
       </form>
       <p className="center">
-        {isNew ? "Уже есть аккаунт?" : "Ещё нет аккаунта?"}{" "}
+        {isNew ? t("Уже есть аккаунт?") : t("Ещё нет аккаунта?")}{" "}
         <button className="link" onClick={() => setIsNew(!isNew)}>
-          {isNew ? "Войти" : "Зарегистрироваться"}
+          {isNew ? t("Войти") : t("Зарегистрироваться")}
         </button>
       </p>
     </div>
@@ -93,17 +94,17 @@ export function Forgot() {
 
   return (
     <div className="wrap tiny page">
-      <h1>Сброс пароля</h1>
+      <h1>{t("Сброс пароля")}</h1>
       {sent ? (
         <div className="card form">
           <p className="success" role="status">
-            Если аккаунт с почтой {email} есть, мы отправили на неё ссылку для сброса пароля. Ссылка действует час.
+            {t("Если аккаунт с почтой {email} есть, мы отправили на неё ссылку для сброса пароля. Ссылка действует час.", { email })}
           </p>
-          <p className="muted">Письма нет несколько минут — проверьте папку «Спам».</p>
+          <p className="muted">{t("Письма нет несколько минут — проверьте папку «Спам».")}</p>
         </div>
       ) : (
         <form className="card form" onSubmit={submit}>
-          <Field label="Почта" hint="Пришлём ссылку, по которой можно задать новый пароль">
+          <Field label={t("Почта")} hint={t("Пришлём ссылку, по которой можно задать новый пароль")}>
             <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           {act.error && (
@@ -112,12 +113,12 @@ export function Forgot() {
             </p>
           )}
           <button className="btn" disabled={act.busy}>
-            Отправить ссылку
+            {t("Отправить ссылку")}
           </button>
         </form>
       )}
       <p className="center">
-        <Link to="/login">Вернуться ко входу</Link>
+        <Link to="/login">{t("Вернуться ко входу")}</Link>
       </p>
     </div>
   );
@@ -138,17 +139,19 @@ export function VerifyNotice({ me }: { me: User }) {
   const [sent, setSent] = useState(false);
   return (
     <p className="notice" role="status">
-      Подтвердите почту {me.email}: мы отправили ссылку в письме. Без этого нельзя добавить компанию, получить доступ к
-      карточке и оставить отзыв.{" "}
+      {t(
+        "Подтвердите почту {email}: мы отправили ссылку в письме. Без этого нельзя добавить компанию, получить доступ к карточке и оставить отзыв.",
+        { email: me.email },
+      )}{" "}
       {sent ? (
-        <span className="success">Письмо отправлено. Не пришло — проверьте папку «Спам».</span>
+        <span className="success">{t("Письмо отправлено. Не пришло — проверьте папку «Спам».")}</span>
       ) : (
         <button
           className="link"
           disabled={act.busy}
           onClick={async () => setSent(await act.run(() => api("POST", "/auth/verify/resend")))}
         >
-          Отправить письмо ещё раз
+          {t("Отправить письмо ещё раз")}
         </button>
       )}
       {act.error && <span className="error"> {act.error}</span>}
@@ -172,12 +175,15 @@ export function Verify() {
 
   return (
     <div className="wrap tiny page">
-      <h1>Подтверждение почты</h1>
+      <h1>{t("Подтверждение почты")}</h1>
       {!token ? (
-        <p>Откройте ссылку из письма целиком.</p>
+        <p>{t("Откройте ссылку из письма целиком.")}</p>
       ) : done ? (
         <p className="success" role="status">
-          Почта подтверждена. <Link to="/">Перейти в каталог</Link> или <Link to="/add">добавить компанию</Link>.
+          {rich("Почта подтверждена. <a>Перейти в каталог</a> или <b>добавить компанию</b>.", {
+            a: (s) => <Link to="/">{s}</Link>,
+            b: (s) => <Link to="/add">{s}</Link>,
+          })}
         </p>
       ) : act.error ? (
         <>
@@ -187,7 +193,7 @@ export function Verify() {
           {me && !me.emailVerified && <VerifyNotice me={me} />}
         </>
       ) : (
-        <p className="muted">Проверяем ссылку…</p>
+        <p className="muted">{t("Проверяем ссылку…")}</p>
       )}
     </div>
   );
@@ -203,9 +209,11 @@ export function Reset() {
   if (!token) {
     return (
       <div className="wrap tiny page">
-        <h1>Ссылка неполная</h1>
+        <h1>{t("Ссылка неполная")}</h1>
         <p>
-          Откройте ссылку из письма целиком или <Link to="/forgot">запросите новую</Link>.
+          {rich("Откройте ссылку из письма целиком или <a>запросите новую</a>.", {
+            a: (s) => <Link to="/forgot">{s}</Link>,
+          })}
         </p>
       </div>
     );
@@ -218,9 +226,9 @@ export function Reset() {
 
   return (
     <div className="wrap tiny page">
-      <h1>Новый пароль</h1>
+      <h1>{t("Новый пароль")}</h1>
       <form className="card form" onSubmit={submit}>
-        <Field label="Новый пароль" hint="Не короче 8 символов. После смены все другие входы в аккаунт завершатся">
+        <Field label={t("Новый пароль")} hint={t("Не короче 8 символов. После смены все другие входы в аккаунт завершатся")}>
           <input
             type="password"
             autoComplete="new-password"
@@ -232,11 +240,11 @@ export function Reset() {
         </Field>
         {act.error && (
           <p className="error" role="alert">
-            {act.error} {act.error.includes("устарела") && <Link to="/forgot">Запросить новую</Link>}
+            {act.error} <Link to="/forgot">{t("Запросить новую ссылку")}</Link>
           </p>
         )}
         <button className="btn" disabled={act.busy}>
-          Сохранить и войти
+          {t("Сохранить и войти")}
         </button>
       </form>
     </div>

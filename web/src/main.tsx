@@ -5,6 +5,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, useAct, useMe } from "./api";
+import { LANGS, lang, langPath, prefix, rich, t } from "./i18n";
 import { Admin } from "./pages/Admin";
 import { Auth, Forgot, Reset, Verify, VerifyNotice } from "./pages/Auth";
 import { Cabinet } from "./pages/Cabinet";
@@ -38,30 +39,31 @@ function Header() {
         <Link to="/" className="logo">
           <span className="logo-mark">AI</span>
           <span>
-            ИИ-компании <span className="logo-kz">Казахстана</span>
+            {rich("ИИ-компании <kz>Казахстана</kz>", { kz: (s) => <span className="logo-kz">{s}</span> })}
           </span>
         </Link>
         <nav className="nav">
           <NavLink to="/" end>
-            Компании
+            {t("Компании")}
           </NavLink>
-          <NavLink to="/news">Новости</NavLink>
+          <NavLink to="/news">{t("Новости")}</NavLink>
           {me ? (
             <>
-              <NavLink to="/cabinet">Кабинет</NavLink>
-              {me.role === "admin" && <NavLink to="/admin">Модерация</NavLink>}
+              <NavLink to="/cabinet">{t("Кабинет")}</NavLink>
+              {me.role === "admin" && <NavLink to="/admin">{t("Модерация")}</NavLink>}
               <button
                 className="link"
                 onClick={() => act.run(() => api("POST", "/auth/logout")).then((ok) => ok && navigate("/"))}
               >
-                Выйти
+                {t("Выйти")}
               </button>
             </>
           ) : (
-            <NavLink to="/login">Войти</NavLink>
+            <NavLink to="/login">{t("Войти")}</NavLink>
           )}
+          <Languages />
           <Link to="/add" className="btn btn-small">
-            Добавить компанию
+            {t("Добавить компанию")}
           </Link>
         </nav>
       </div>
@@ -71,6 +73,28 @@ function Header() {
         </div>
       )}
     </header>
+  );
+}
+
+/** Обычные ссылки, а не Link: язык меняется вместе с адресом и перезагрузкой страницы. */
+function Languages() {
+  const { pathname, search } = useLocation();
+  return (
+    <span className="langs" role="group" aria-label={t("Язык")}>
+      {LANGS.map((l) => (
+        <a
+          key={l.code}
+          href={langPath(l.code, pathname) + search}
+          hrefLang={l.code}
+          lang={l.code}
+          title={l.name}
+          className={l.code === lang ? "active" : undefined}
+          aria-current={l.code === lang ? "true" : undefined}
+        >
+          {l.label}
+        </a>
+      ))}
+    </span>
   );
 }
 
@@ -86,7 +110,7 @@ function ScrollTop() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={prefix(lang) || "/"}>
         <ScrollTop />
         <TrackViews />
         <Header />
@@ -111,8 +135,9 @@ createRoot(document.getElementById("root")!).render(
         </main>
         <footer className="footer">
           <div className="wrap">
-            Каталог компаний, которые внедряют искусственный интеллект в Казахстане. Новости собираются автоматически,
-            резюме пишет ИИ — подробности по ссылке на источник.
+            {t(
+              "Каталог компаний, которые внедряют искусственный интеллект в Казахстане. Новости собираются автоматически, резюме пишет ИИ — подробности по ссылке на источник.",
+            )}
           </div>
         </footer>
       </BrowserRouter>
