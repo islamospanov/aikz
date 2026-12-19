@@ -2,9 +2,14 @@ package server
 
 import (
 	"encoding/xml"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
+
+	"aikz/internal/store"
 )
 
 type sitemapURL struct {
@@ -12,9 +17,10 @@ type sitemapURL struct {
 	LastMod string `xml:"lastmod,omitempty"`
 }
 
-// sitemap отдаёт карту сайта для поисковиков: каталог, новости и опубликованные компании.
+// sitemap отдаёт карту сайта для поисковиков: каталог, услуги и города, в которых есть
+// компании, новости и опубликованные компании.
 func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
-	pages, err := s.Store.CompanyPages(r.Context())
+	cat, companies, err := s.listed(r)
 	if err != nil {
 		slog.Error("карта сайта", "err", err)
 		http.Error(w, "что-то сломалось, попробуйте позже", http.StatusInternalServerError)
@@ -24,10 +30,16 @@ func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 		XMLName xml.Name     `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 urlset"`
 		URLs    []sitemapURL `xml:"url"`
 	}{URLs: []sitemapURL{{Loc: s.BaseURL + "/"}, {Loc: s.BaseURL + "/news"}}}
-	for _, p := range pages {
+	for _, c := range cat.Categories {
+		set.URLs = append(set.URLs, sitemapURL{Loc: s.BaseURL + "/services/" + c.Slug})
+	}
+	for _, c := range cat.Cities {
+		set.URLs = append(set.URLs, sitemapURL{Loc: s.BaseURL + "/cities/" + c.Slug})
+	}
+	for _, c := range companies {
 		set.URLs = append(set.URLs, sitemapURL{
-			Loc:     s.BaseURL + "/companies/" + p.Slug,
-			LastMod: p.UpdatedAt.UTC().Format(time.RFC3339),
+			Loc:     s.BaseURL + "/companies/" + c.Slug,
+			LastMod: c.UpdatedAt.UTC().Format(time.RFC3339),
 		})
 	}
 	body, err := xml.Marshal(set)
@@ -48,4 +60,55 @@ func (s *Server) robots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write([]byte("User-agent: *\nDisallow: /api/admin/\nDisallow: /admin\nDisallow: /cabinet\n\nSitemap: " + s.BaseURL + "/sitemap.xml\n"))
+}
+
+// listed — опубликованные компании и каталог, в котором остались только услуги с компаниями.
+func (s *Server) listed(r *http.Request) (*catalogData, []store.Company, error) {
+	cat, err := s.catalogData(r.Context())
+	if err != nil {
+		return nil, nil, err
+	}
+	companies, err := s.Store.Companies(r.Context(), store.CompanyFilter{Status: store.StatusPublished})
+	cat.Categories = slices.DeleteFunc(cat.Categories, func(c store.Category) bool {
+		return !slices.ContainsFunc(companies, func(co store.Company) bool { return slices.Contains(co.Categories, c.Slug) })
+	})
+	return cat, companies, err
+}
+
+// llms отдаёт краткое содержание каталога в Markdown (llmstxt.org). Читают ли его
+// ИИ-ассистенты, не гарантировано: основной источник для них — сами страницы.
+func (s *Server) llms(w http.ResponseWriter, r *http.Request) {
+	cat, companies, err := s.listed(r)
+	if err != nil {
+		slog.Error("llms.txt", "err", err)
+		http.Error(w, "что-то сломалось, попробуйте позже", http.StatusInternalServerError)
+		return
+	}
+	var b strings.Builder
+	link := func(name, path, note string) {
+		fmt.Fprintf(&b, "- [%s](%s%s)", strings.NewReplacer("[", "(", "]", ")").Replace(clip(name, 200)), s.BaseURL, path)
+		if note != "" {
+			b.WriteString(": " + clip(note, 300))
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("# " + siteName + "\n\n> Каталог компаний, которые внедряют ИИ в Казахстане: услуги, отзывы, контакты и заявка.\n\n## Услуги\n\n")
+	for _, c := range cat.Categories {
+		link(c.Name, "/services/"+c.Slug, c.Intro)
+	}
+	b.WriteString("\n## Города\n\n")
+	for _, c := range cat.Cities {
+		link(c.Name, "/cities/"+c.Slug, "")
+	}
+	b.WriteString("\n## Компании\n\n")
+	for _, c := range companies {
+		link(c.Name, "/companies/"+c.Slug, strings.Trim(c.City+". "+c.Tagline, ". "))
+	}
+	b.WriteString("\n## Вопросы и ответы\n\n")
+	for _, f := range faq {
+		b.WriteString("### " + f.Q + "\n\n" + f.A + "\n\n")
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write([]byte(b.String()))
 }

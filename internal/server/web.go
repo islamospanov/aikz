@@ -1,8 +1,11 @@
 package server
 
 import (
-	"html"
+	"bytes"
+	"errors"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,8 +21,8 @@ var (
 )
 
 // web отдаёт файлы фронта. Любой другой адрес — index.html: маршруты разбирает
-// браузер. Для страницы компании в index.html подставляются заголовок и
-// описание, чтобы ссылка нормально выглядела в поиске и мессенджерах.
+// браузер. В публичные страницы (каталог, услуги, города, компании, новости) сервер
+// сразу вставляет <head> и содержимое: многие роботы не выполняют JavaScript.
 func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	clean := path.Clean("/" + r.URL.Path)
 	if clean != "/" {
@@ -42,18 +45,67 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "фронт не собран: выполните make web", http.StatusServiceUnavailable)
 		return
 	}
-	page := string(data)
-	if slug, ok := strings.CutPrefix(clean, "/companies/"); ok && !strings.Contains(slug, "/") {
-		c, err := s.Store.Company(r.Context(), store.CompanyFilter{Slug: slug, Status: store.StatusPublished})
-		if err == nil {
-			title := html.EscapeString(c.Name + " — ИИ-компании Казахстана")
-			desc := html.EscapeString(c.Tagline)
-			page = reTitle.ReplaceAllLiteralString(page, "<title>"+title+"</title>")
-			page = reDesc.ReplaceAllLiteralString(page, `<meta name="description" content="`+desc+`">`+
-				`<meta property="og:title" content="`+title+`"><meta property="og:description" content="`+desc+`">`)
+	code := http.StatusOK
+	p := &page{Site: siteName, Title: siteName, NoIndex: true}
+	if !privatePage(clean) {
+		if to := oldFilterURL(r, clean); to != "" {
+			http.Redirect(w, r, to, http.StatusMovedPermanently)
+			return
+		}
+		switch found, err := s.publicPage(r, clean); {
+		case err == nil:
+			p = found
+		case errors.Is(err, store.ErrNotFound):
+			// Тело то же: автор неопубликованной карточки увидит её, когда браузер сходит в API.
+			code = http.StatusNotFound
+		default:
+			slog.Error("страница", "path", clean, "err", err)
+			code = http.StatusInternalServerError
 		}
 	}
+	// Вошедшему данные могут отличаться (свой отзыв, право правки): пусть браузер запросит их сам.
+	if _, err := r.Cookie(cookieName); err == nil {
+		p.Boot = nil
+	}
+	var head, body bytes.Buffer
+	err = pages.ExecuteTemplate(&head, "head", p)
+	if err == nil && (p.Catalog != nil || p.News != nil) {
+		err = pages.ExecuteTemplate(&body, "body", p)
+	}
+	if err != nil {
+		slog.Error("шаблон страницы", "path", clean, "err", err)
+		http.Error(w, "что-то сломалось, попробуйте позже", http.StatusInternalServerError)
+		return
+	}
+	out := reDesc.ReplaceAllLiteralString(string(data), "")
+	out = reTitle.ReplaceAllLiteralString(out, head.String())
+	out = strings.Replace(out, `<div id="root"></div>`, `<div id="root">`+body.String()+`</div>`, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Write([]byte(page))
+	w.WriteHeader(code)
+	w.Write([]byte(out))
+}
+
+// privatePage — страницы без содержимого для поиска: вход, кабинет, формы, админка.
+func privatePage(path string) bool {
+	switch path {
+	case "/add", "/login", "/forgot", "/reset", "/verify", "/cabinet", "/admin", "/admin/stats":
+		return true
+	}
+	return strings.HasPrefix(path, "/companies/") && strings.HasSuffix(path, "/edit")
+}
+
+// oldFilterURL — новый адрес для прежних ссылок вида /?category=chatbots.
+func oldFilterURL(r *http.Request, path string) string {
+	q := r.URL.Query()
+	category := q.Get("category")
+	if path != "/" || category == "" {
+		return ""
+	}
+	q.Del("category")
+	to := "/services/" + url.PathEscape(category)
+	if len(q) > 0 {
+		to += "?" + q.Encode()
+	}
+	return to
 }

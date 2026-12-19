@@ -224,12 +224,13 @@ func (s *Store) ResetPassword(ctx context.Context, token, hash string) (*User, e
 // ---------- категории ----------
 
 type Category struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`
+	Intro string `json:"intro"` // вступление на странице услуги
 }
 
 func (s *Store) Categories(ctx context.Context) ([]Category, error) {
-	rows, err := s.db.Query(ctx, `SELECT slug, name FROM categories ORDER BY position, name`)
+	rows, err := s.db.Query(ctx, `SELECT slug, name, intro FROM categories ORDER BY position, name`)
 	if err != nil {
 		return nil, err
 	}
@@ -263,6 +264,7 @@ type Company struct {
 	Rating      float64   `json:"rating"`
 	Reviews     int       `json:"reviews"`
 	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // CompanyFilter — пустые поля не участвуют в отборе.
@@ -306,7 +308,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 		add(`c.owner_id = ?`, f.OwnerID)
 	}
 	q := `SELECT c.id, c.slug, c.name, c.tagline, c.description, c.city, c.website, c.email, c.phone, c.telegram,
-			c.instagram, c.founded_year, c.status, c.moderation_note, c.owner_id, c.created_at,
+			c.instagram, c.founded_year, c.status, c.moderation_note, c.owner_id, c.created_at, c.updated_at,
 			ARRAY(SELECT category_slug FROM company_categories x WHERE x.company_id = c.id ORDER BY 1),
 			COALESCE((SELECT avg(rating)::float8 FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden), 0) AS rating,
 			(SELECT count(*) FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden) AS reviews
@@ -324,7 +326,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	for rows.Next() {
 		var c Company
 		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Tagline, &c.Description, &c.City, &c.Website, &c.Email, &c.Phone,
-			&c.Telegram, &c.Instagram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.Categories, &c.Rating, &c.Reviews); err != nil {
+			&c.Telegram, &c.Instagram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.UpdatedAt, &c.Categories, &c.Rating, &c.Reviews); err != nil {
 			return nil, err
 		}
 		c.Claimed = c.OwnerID != nil
@@ -344,30 +346,22 @@ func (s *Store) Company(ctx context.Context, f CompanyFilter) (*Company, error) 
 	return &list[0], nil
 }
 
-// CompanyPage — адрес страницы компании и когда карточку меняли.
-type CompanyPage struct {
-	Slug      string
-	UpdatedAt time.Time
+// City — город и его адрес: /cities/<slug>.
+type City struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
 }
 
-// CompanyPages — страницы опубликованных компаний, для карты сайта.
-func (s *Store) CompanyPages(ctx context.Context) ([]CompanyPage, error) {
-	rows, err := s.db.Query(ctx, `SELECT slug, updated_at FROM companies WHERE status = 'published' ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[CompanyPage])
-}
-
-// Cities — города опубликованных компаний, для фильтра.
-func (s *Store) Cities(ctx context.Context) ([]string, error) {
+// Cities — города опубликованных компаний, для фильтра и страниц городов.
+func (s *Store) Cities(ctx context.Context) ([]City, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT city FROM companies WHERE status = 'published' AND city <> '' ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if out == nil {
-		out = []string{}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := make([]City, 0, len(names))
+	for _, name := range names {
+		out = append(out, City{Slug: Slugify(name), Name: name})
 	}
 	return out, err
 }
@@ -394,9 +388,9 @@ func saveCompany(ctx context.Context, tx pgx.Tx, c *Company) error {
 		}
 		err := tx.QueryRow(ctx, `INSERT INTO companies (slug, name, tagline, description, city, website, email, phone,
 				telegram, instagram, founded_year, status, owner_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id, created_at`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id, created_at, updated_at`,
 			c.Slug, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.Instagram,
-			c.FoundedYear, c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt)
+			c.FoundedYear, c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt, &c.UpdatedAt)
 		if err != nil {
 			return err
 		}

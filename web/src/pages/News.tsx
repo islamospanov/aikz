@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api, type NewsItem, useAct, useMe } from "../api";
+import { api, type NewsItem, useAct, useMe, useTitle } from "../api";
 import { Failure, Loading, NewsRow } from "../ui";
 
 const PAGE = 20;
@@ -8,6 +8,7 @@ export function News() {
   const { data: me } = useMe();
   const admin = me?.role === "admin";
   const act = useAct();
+  useTitle("Новости об искусственном интеллекте — ИИ-компании Казахстана");
   const feed = useInfiniteQuery({
     queryKey: ["news", "feed", admin],
     queryFn: ({ pageParam }) =>

@@ -34,14 +34,22 @@ export function Avatar({ name, large }: { name: string; large?: boolean }) {
   );
 }
 
-export function Tags({ slugs, categories }: { slugs: string[]; categories?: Category[] }) {
+/** links — метки ведут на страницы услуг; внутри карточки-ссылки так нельзя. */
+export function Tags({ slugs, categories, links }: { slugs: string[]; categories?: Category[]; links?: boolean }) {
+  const name = (s: string) => categories?.find((c) => c.slug === s)?.name ?? s;
   return (
     <span className="tags">
-      {slugs.map((s) => (
-        <span className="tag" key={s}>
-          {categories?.find((c) => c.slug === s)?.name ?? s}
-        </span>
-      ))}
+      {slugs.map((s) =>
+        links ? (
+          <Link className="tag" key={s} to={`/services/${s}`}>
+            {name(s)}
+          </Link>
+        ) : (
+          <span className="tag" key={s}>
+            {name(s)}
+          </span>
+        ),
+      )}
     </span>
   );
 }
@@ -96,6 +104,17 @@ export const StatusBadge = ({ status }: { status: Company["status"] }) => (
     {{ pending: "На модерации", published: "Опубликована", rejected: "Отклонена" }[status]}
   </span>
 );
+
+export function NotFound() {
+  return (
+    <div className="wrap narrow pad">
+      <h1>Такой страницы нет</h1>
+      <p>
+        Возможно, ссылка устарела. <Link to="/">Перейти в каталог</Link>
+      </p>
+    </div>
+  );
+}
 
 export const Loading = () => <p className="muted pad">Загружаем…</p>;
 

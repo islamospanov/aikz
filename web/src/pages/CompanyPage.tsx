@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type MouseEvent, useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { api, type Company, type Draft, formatDate, type Review, useAct, useCatalog, useMe, type User } from "../api";
+import { api, type Company, type Draft, formatDate, type Review, useAct, useCatalog, useMe, useTitle, type User } from "../api";
 import { Avatar, Failure, Field, Loading, Rating, Stars, StatusBadge, Tags, UnverifiedBadge } from "../ui";
 import { type Channel, trackContact, trackForm } from "../track";
 import { loginLink } from "./Auth";
@@ -55,6 +55,8 @@ export function CompanyPage() {
   const catalog = useCatalog();
   const detail = useQuery({ queryKey: ["company", slug], queryFn: () => api<Detail>("GET", `/companies/${slug}`) });
 
+  useTitle(detail.data && `${detail.data.company.name} — услуги ИИ, отзывы и контакты`);
+
   if (detail.isPending) return <Loading />;
   if (detail.isError) return <Failure error={detail.error} />;
   const { company: c, reviews, canManage, draft } = detail.data;
@@ -66,6 +68,7 @@ export function CompanyPage() {
       if (e.button === 1) trackContact(c.id, channel);
     },
   });
+  const city = catalog.data?.cities.find((x) => x.name === c.city);
   const site = c.website.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
   return (
@@ -103,14 +106,15 @@ export function CompanyPage() {
             <h1>{c.name}</h1>
             <p className="lead">{c.tagline}</p>
             <p className="company-facts">
-              <span>{c.city}</span>
+              {city ? <Link to={`/cities/${city.slug}`}>{c.city}</Link> : <span>{c.city}</span>}
               {c.foundedYear && <span>Работает с {c.foundedYear} года</span>}
               <Rating company={c} />
               <UnverifiedBadge company={c} />
+              <span>Обновлено {formatDate(c.updatedAt)}</span>
             </p>
           </div>
         </header>
-        <Tags slugs={c.categories} categories={catalog.data?.categories} />
+        <Tags slugs={c.categories} categories={catalog.data?.categories} links />
 
         <section className="prose">
           {c.description.split(/\n+/).map((p, i) => (

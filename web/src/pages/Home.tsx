@@ -1,72 +1,109 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { api, type Company, type NewsItem, plural, useCatalog } from "../api";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api, type Company, type NewsItem, plural, useCatalog, useTitle } from "../api";
 import { useTrackSearch } from "../track";
-import { CompanyCard, Failure, Loading, NewsRow } from "../ui";
+import { CompanyCard, Failure, Loading, NewsRow, NotFound } from "../ui";
 
+/**
+ * Каталог: главная, страница услуги (/services/:service) и города (/cities/:citySlug).
+ * Фильтры живут в адресе: ссылкой на подборку можно поделиться. Город при выбранной
+ * услуге и текст поиска — в параметрах. Заголовки и тексты повторяет internal/server/pages.go.
+ */
 export function Home() {
-  // Фильтры живут в адресе: ссылкой на подборку можно поделиться.
+  const { service: category = "", citySlug } = useParams();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const catalog = useCatalog();
+  const service = catalog.data?.categories.find((c) => c.slug === category);
+  const cityPage = catalog.data?.cities.find((c) => c.slug === citySlug);
   const q = params.get("q") ?? "";
-  const category = params.get("category") ?? "";
-  const city = params.get("city") ?? "";
-  const set = (key: string, value: string) => {
+  const city = citySlug ? (cityPage?.name ?? "") : (params.get("city") ?? "");
+  const home = !category && !citySlug;
+
+  const url = (category: string, city: string) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
+    next.delete("city");
+    const slug = catalog.data?.cities.find((c) => c.name === city)?.slug;
+    if (category && city) next.set("city", city);
+    const path = category ? `/services/${category}` : slug ? `/cities/${slug}` : "/";
+    return path + (next.size ? `?${next}` : "");
+  };
+  const setQuery = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("q", value);
+    else next.delete("q");
     setParams(next, { replace: true });
   };
 
-  const catalog = useCatalog();
+  const h1 = service
+    ? `${service.name}: компании Казахстана`
+    : cityPage
+      ? `ИИ-компании: ${cityPage.name}`
+      : "Кто внедряет ИИ в Казахстане";
+  const lead = service
+    ? service.intro
+    : cityPage
+      ? `Кто внедряет и интегрирует ИИ: ${cityPage.name}. Выберите услугу, сравните компании по отзывам и оставьте заявку.`
+      : "Компании, которые делают чат-ботов, компьютерное зрение, аналитику, автоматизацию и интеграцию ИИ. Сравните по отзывам и оставьте заявку — без звонков и поиска контактов.";
+  useTitle(
+    service
+      ? `${h1} — отзывы и заявка`
+      : cityPage
+        ? `${h1} — услуги, отзывы и заявка`
+        : "ИИ-компании Казахстана: у кого заказать внедрение и интеграцию ИИ",
+  );
+
   const search = useDeferredValue(q.trim());
   useTrackSearch(search, category, city);
   const companies = useQuery({
     queryKey: ["companies", search, category, city],
     queryFn: () => api<Company[]>("GET", "/companies?" + new URLSearchParams({ q: search, category, city })),
     placeholderData: keepPreviousData,
+    enabled: !citySlug || Boolean(cityPage),
   });
   const news = useQuery({ queryKey: ["news", "home"], queryFn: () => api<NewsItem[]>("GET", "/news?limit=5") });
   const filtered = Boolean(search || category || city);
+
+  if (catalog.isError && !home) return <Failure error={catalog.error} />;
+  if (!home && !catalog.data) return <Loading />;
+  if ((category && !service) || (citySlug && !cityPage)) return <NotFound />;
 
   return (
     <>
       <section className="hero">
         <div className="wrap">
-          <h1>Кто внедряет ИИ в Казахстане</h1>
-          <p className="hero-lead">
-            Компании, которые делают чат-ботов, компьютерное зрение, аналитику и автоматизацию. Сравните по отзывам и
-            оставьте заявку — без звонков и поиска контактов.
-          </p>
+          <h1>{h1}</h1>
+          <p className="hero-lead">{lead}</p>
           <div className="search">
             <input
               type="search"
               value={q}
-              onChange={(e) => set("q", e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder="Название или задача: «чат-бот», «прогноз спроса»"
               aria-label="Поиск по компаниям"
             />
             {(catalog.data?.cities.length ?? 0) > 1 && (
-              <select value={city} onChange={(e) => set("city", e.target.value)} aria-label="Город">
+              <select value={city} onChange={(e) => navigate(url(category, e.target.value), { replace: true })} aria-label="Город">
                 <option value="">Все города</option>
                 {catalog.data!.cities.map((c) => (
-                  <option key={c}>{c}</option>
+                  <option key={c.slug}>{c.name}</option>
                 ))}
               </select>
             )}
           </div>
           <div className="chips" role="group" aria-label="Услуги">
-            <button className={category ? "chip" : "chip is-on"} onClick={() => set("category", "")}>
+            <Link className={category ? "chip" : "chip is-on"} to={url("", city)}>
               Все услуги
-            </button>
+            </Link>
             {catalog.data?.categories.map((c) => (
-              <button
+              <Link
                 key={c.slug}
                 className={category === c.slug ? "chip is-on" : "chip"}
-                onClick={() => set("category", category === c.slug ? "" : c.slug)}
+                to={url(category === c.slug ? "" : c.slug, city)}
               >
                 {c.name}
-              </button>
+              </Link>
             ))}
           </div>
         </div>
@@ -87,9 +124,9 @@ export function Home() {
               {filtered ? (
                 <>
                   <p>По такому запросу компаний нет.</p>
-                  <button className="btn btn-ghost" onClick={() => setParams({}, { replace: true })}>
+                  <Link className="btn btn-ghost" to="/">
                     Сбросить фильтры
-                  </button>
+                  </Link>
                 </>
               ) : (
                 <>
@@ -112,6 +149,31 @@ export function Home() {
               {plural(companies.data.length, "компания", "компании", "компаний")} в списке. Не нашли свою?{" "}
               <Link to="/add">Добавьте её</Link> — это бесплатно.
             </p>
+          )}
+          {catalog.data && catalog.data.cities.length > 0 && (
+            <>
+              <h2 className="section-title">По городам</h2>
+              <div className="chips">
+                {catalog.data.cities.map((c) => (
+                  <Link key={c.slug} className="chip" to={`/cities/${c.slug}`}>
+                    {c.name}
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
+          {home && catalog.data && (
+            <>
+              <h2 className="section-title">Частые вопросы</h2>
+              <div className="faq">
+                {catalog.data.faq.map((f) => (
+                  <div key={f.q}>
+                    <h3>{f.q}</h3>
+                    <p>{f.a}</p>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </section>
 

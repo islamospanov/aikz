@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -268,16 +269,27 @@ func (s *Server) logout(r *http.Request, _ *store.User) (any, error) {
 
 // ---------- каталог ----------
 
+// catalogData — услуги, города и частые вопросы: общее для всех страниц каталога.
+type catalogData struct {
+	Categories []store.Category `json:"categories"`
+	Cities     []store.City     `json:"cities"`
+	FAQ        []question       `json:"faq"`
+}
+
+func (s *Server) catalogData(ctx context.Context) (*catalogData, error) {
+	cats, err := s.Store.Categories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cities, err := s.Store.Cities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &catalogData{Categories: cats, Cities: cities, FAQ: faq}, nil
+}
+
 func (s *Server) catalog(r *http.Request, _ *store.User) (any, error) {
-	cats, err := s.Store.Categories(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	cities, err := s.Store.Cities(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"categories": cats, "cities": cities}, nil
+	return s.catalogData(r.Context())
 }
 
 func (s *Server) listCompanies(r *http.Request, _ *store.User) (any, error) {

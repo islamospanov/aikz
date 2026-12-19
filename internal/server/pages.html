@@ -1,0 +1,98 @@
+{{/* То же, что рисует React (web/src), но сразу в HTML: для поисковиков и ИИ-роботов,
+     которые не выполняют JavaScript. React при запуске заменяет содержимое #root,
+     поэтому классы и тексты должны совпадать с компонентами. */}}
+
+{{define "head" -}}
+<title>{{.Title}}</title>
+<meta name="description" content="{{.Description}}">
+{{if .NoIndex}}<meta name="robots" content="noindex">
+{{else}}<link rel="canonical" href="{{.URL}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{.Site}}">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+<meta property="og:url" content="{{.URL}}">
+<meta name="twitter:card" content="summary">
+{{end}}{{with .LD}}<script type="application/ld+json">{{.}}</script>
+{{end}}{{with .Boot}}<script type="application/json" id="boot">{{.}}</script>
+{{end}}{{end}}
+
+{{define "body"}}
+<header class="header"><div class="wrap header-row">
+<a href="/" class="logo"><span class="logo-mark">AI</span><span>ИИ-компании <span class="logo-kz">Казахстана</span></span></a>
+<nav class="nav"><a href="/">Компании</a><a href="/news">Новости</a><a href="/login">Войти</a><a href="/add" class="btn btn-small">Добавить компанию</a></nav>
+</div></header>
+<main>{{if .Company}}{{template "company" .}}{{else if .Catalog}}{{template "catalog" .}}{{else}}{{template "news" .}}{{end}}</main>
+<footer class="footer"><div class="wrap">Каталог компаний, которые внедряют искусственный интеллект в Казахстане. Новости собираются автоматически, резюме пишет ИИ — подробности по ссылке на источник.</div></footer>
+{{end}}
+
+{{define "rating"}}{{if .Reviews}}<span class="rating"><b>{{printf "%.1f" .Rating}}</b> из 5<span class="muted"> · отзывов: {{.Reviews}}</span></span>{{else}}<span class="muted">Отзывов пока нет</span>{{end}}{{end}}
+
+{{define "catalog"}}{{$p := .}}
+<section class="hero"><div class="wrap">
+<h1>{{.H1}}</h1>
+<p class="hero-lead">{{.Lead}}</p>
+<div class="chips"><a class="chip{{if not .Service}} is-on{{end}}" href="/">Все услуги</a>
+{{range .Catalog.Categories}}<a class="chip{{if eq .Slug $p.Service}} is-on{{end}}" href="/services/{{.Slug}}">{{.Name}}</a>
+{{end}}</div>
+</div></section>
+<div class="wrap home">
+<section>
+<h2 class="section-title">Компании <span class="count">{{len .Companies}}</span></h2>
+<div class="grid">{{range .Companies}}
+<a class="card company-card" href="/companies/{{.Slug}}"><h3>{{.Name}}</h3><span class="muted">{{.City}}</span>
+<p>{{.Tagline}}</p>
+<span class="tags">{{range .Categories}}<span class="tag">{{$p.ServiceName .}}</span> {{end}}</span>
+{{template "rating" .}}{{if not .Claimed}} <span class="badge badge-unverified">Не подтверждена компанией</span>{{end}}</a>
+{{else}}<p>Компаний пока нет. <a href="/add">Добавить первую</a></p>{{end}}</div>
+{{with .Catalog.Cities}}<h2 class="section-title">По городам</h2>
+<div class="chips">{{range .}}<a class="chip" href="/cities/{{.Slug}}">{{.Name}}</a>
+{{end}}</div>{{end}}
+{{if .Home}}<h2 class="section-title">Частые вопросы</h2>
+<div class="faq">{{range .Catalog.FAQ}}<h3>{{.Q}}</h3><p>{{.A}}</p>
+{{end}}</div>{{end}}
+</section>
+{{with .News}}<aside><h2 class="section-title">Новости ИИ</h2>
+<div class="news-list compact">{{range .}}<article class="news-row"><h3><a href="{{.URL}}">{{.Title}}</a></h3></article>
+{{end}}</div><a href="/news" class="more">Все новости →</a></aside>{{end}}
+</div>
+{{end}}
+
+{{define "company"}}{{$p := .}}{{with .Company}}
+<div class="wrap page company"><div>
+<header class="company-head"><div>
+<h1>{{.Name}}</h1>
+<p class="lead">{{.Tagline}}</p>
+<p class="company-facts">{{with $p.City}}<a href="/cities/{{.Slug}}">{{.Name}}</a>{{end}}
+{{with .FoundedYear}}<span>Работает с {{.}} года</span>{{end}}
+{{template "rating" .}}
+{{if not .Claimed}}<span class="badge badge-unverified">Не подтверждена компанией</span>{{end}}
+<span>Обновлено {{date .UpdatedAt}}</span></p>
+</div></header>
+<span class="tags">{{range .Categories}}<a class="tag" href="/services/{{.}}">{{$p.ServiceName .}}</a> {{end}}</span>
+<section class="prose">{{range lines .Description}}<p>{{.}}</p>
+{{end}}</section>
+<section class="contacts">
+{{with .Website}}<a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a>
+{{end}}{{with .Email}}<a href="mailto:{{.}}">{{.}}</a>
+{{end}}{{with .Phone}}<span>{{.}}</span>
+{{end}}{{with .Telegram}}<a href="https://t.me/{{.}}" rel="noopener noreferrer nofollow">Telegram: @{{.}}</a>
+{{end}}{{with .Instagram}}<a href="https://www.instagram.com/{{.}}/" rel="noopener noreferrer nofollow">Instagram: @{{.}}</a>
+{{end}}</section>
+<section><h2 class="section-title">Отзывы</h2>
+<div class="reviews">{{range $p.Reviews}}<article class="review"><div class="review-head"><b>{{.Author}}</b> <span>Оценка {{.Rating}} из 5</span> <time class="muted">{{date .CreatedAt}}</time></div>
+<p>{{.Body}}</p>{{with .Reply}}<div class="reply"><b>Ответ компании</b><p>{{.}}</p></div>{{end}}</article>
+{{else}}<p class="muted">Отзывов пока нет.</p>{{end}}</div></section>
+</div></div>
+{{end}}{{end}}
+
+{{define "news"}}
+<div class="wrap narrow page">
+<h1>{{.H1}}</h1>
+<p class="lead">{{.Lead}}</p>
+<div class="news-list">{{range .News}}<article class="news-row"><div class="news-meta"><span>{{.Source}}</span> · <time>{{date .PublishedAt}}</time></div>
+<h3><a href="{{.URL}}">{{.Title}}</a></h3><p>{{.Summary}}</p></article>
+{{end}}</div>
+</div>
+{{end}}

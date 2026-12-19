@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export interface User {
   id: number;
@@ -12,6 +12,18 @@ export interface User {
 export interface Category {
   slug: string;
   name: string;
+  intro: string;
+}
+
+export interface City {
+  slug: string;
+  name: string;
+}
+
+export interface Catalog {
+  categories: Category[];
+  cities: City[];
+  faq: { q: string; a: string }[];
 }
 
 export interface Company {
@@ -37,6 +49,7 @@ export interface Company {
   categories: string[];
   rating: number;
   reviews: number;
+  updatedAt: string;
 }
 
 /** Поля карточки, которые меняет представитель. */
@@ -156,9 +169,22 @@ export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<User 
 export const useCatalog = () =>
   useQuery({
     queryKey: ["catalog"],
-    queryFn: () => api<{ categories: Category[]; cities: string[] }>("GET", "/catalog"),
+    queryFn: () => api<Catalog>("GET", "/catalog"),
     staleTime: 5 * 60_000,
   });
+
+const SITE = "ИИ-компании Казахстана";
+
+/** Заголовок вкладки. У публичных страниц он должен совпадать с серверным (internal/server/pages.go). */
+export function useTitle(title: string | undefined) {
+  useEffect(() => {
+    if (!title) return;
+    document.title = title;
+    return () => {
+      document.title = SITE;
+    };
+  }, [title]);
+}
 
 /** Действие, меняющее данные: после успеха все загруженные данные обновляются. */
 export function useAct() {

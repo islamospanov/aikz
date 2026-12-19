@@ -421,6 +421,7 @@ input[type="checkbox"] {
 }
 .chip:hover {
   border-color: var(--accent);
+  text-decoration: none;
 }
 .chip.is-on {
   background: var(--ink);
@@ -525,6 +526,12 @@ input[type="checkbox"] {
   display: flex;
   gap: 12px;
   align-items: center;
+}
+.faq {
+  max-width: 68ch;
+}
+.faq p {
+  margin-bottom: 1.4em;
 }
 .add-hint {
   margin-top: 24px;

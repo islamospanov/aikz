@@ -14,8 +14,19 @@ import { Home } from "./pages/Home";
 import { News } from "./pages/News";
 import { Stats } from "./pages/Stats";
 import { TrackViews } from "./track";
+import { NotFound } from "./ui";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+
+// Сервер вкладывает в публичные страницы данные первых запросов (internal/server/pages.go):
+// каталог рисуется сразу, без «Загружаем…».
+for (const { key, data } of JSON.parse(document.getElementById("boot")?.textContent || "[]") as {
+  key: unknown[];
+  data: unknown;
+}[]) {
+  queryClient.setQueryDefaults(key, { staleTime: 30_000 });
+  queryClient.setQueryData(key, data);
+}
 
 function Header() {
   const { data: me } = useMe();
@@ -72,17 +83,6 @@ function ScrollTop() {
   return null;
 }
 
-function NotFound() {
-  return (
-    <div className="wrap narrow pad">
-      <h1>Такой страницы нет</h1>
-      <p>
-        Возможно, ссылка устарела. <Link to="/">Перейти в каталог</Link>
-      </p>
-    </div>
-  );
-}
-
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -93,6 +93,8 @@ createRoot(document.getElementById("root")!).render(
         <main>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/services/:service" element={<Home />} />
+            <Route path="/cities/:citySlug" element={<Home />} />
             <Route path="/news" element={<News />} />
             <Route path="/companies/:slug" element={<CompanyPage />} />
             <Route path="/companies/:slug/edit" element={<CompanyForm />} />

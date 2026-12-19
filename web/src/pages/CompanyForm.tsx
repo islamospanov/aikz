@@ -139,7 +139,7 @@ export function CompanyForm() {
             <input required minLength={2} maxLength={60} list="cities" {...bind("city")} />
             <datalist id="cities">
               {catalog.data?.cities.map((c) => (
-                <option key={c} value={c} />
+                <option key={c.slug} value={c.name} />
               ))}
             </datalist>
           </Field>
