@@ -137,16 +137,6 @@ export interface Source {
   topical: boolean;
 }
 
-export interface NewsItem {
-  id: number;
-  source: string;
-  url: string;
-  title: string;
-  summary: string;
-  publishedAt: string;
-  hidden: boolean;
-}
-
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {

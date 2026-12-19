@@ -4,7 +4,7 @@ import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, useAct, useMe } from "./api";
 import { LANGS, lang, langPath, prefix, rich, t } from "./i18n";
 import { Admin } from "./pages/Admin";
@@ -13,7 +13,6 @@ import { Cabinet } from "./pages/Cabinet";
 import { CompanyForm } from "./pages/CompanyForm";
 import { CompanyPage } from "./pages/CompanyPage";
 import { Home } from "./pages/Home";
-import { News } from "./pages/News";
 import { Stats } from "./pages/Stats";
 import { TrackViews } from "./track";
 import { NotFound } from "./ui";
@@ -47,7 +46,6 @@ function Header() {
           <NavLink to="/" end>
             {t("Компании")}
           </NavLink>
-          <NavLink to="/news">{t("Новости")}</NavLink>
           {me ? (
             <>
               <NavLink to="/cabinet">{t("Кабинет")}</NavLink>
@@ -120,7 +118,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/" element={<Home />} />
             <Route path="/services/:service" element={<Home />} />
             <Route path="/cities/:citySlug" element={<Home />} />
-            <Route path="/news" element={<News />} />
+            <Route path="/news" element={<Navigate to="/" replace />} />
             <Route path="/companies/:slug" element={<CompanyPage />} />
             <Route path="/companies/:slug/edit" element={<CompanyForm />} />
             <Route path="/add" element={<CompanyForm />} />
@@ -137,7 +135,7 @@ createRoot(document.getElementById("root")!).render(
         <footer className="footer">
           <div className="wrap">
             {t(
-              "Каталог компаний, которые внедряют искусственный интеллект в Казахстане. Новости собираются автоматически, резюме пишет ИИ — подробности по ссылке на источник.",
+              "Каталог компаний, которые внедряют искусственный интеллект в Казахстане.",
             )}
           </div>
         </footer>

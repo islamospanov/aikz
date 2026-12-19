@@ -19,7 +19,7 @@ type sitemapURL struct {
 }
 
 // sitemap отдаёт карту сайта для поисковиков: каталог, услуги и города, в которых есть
-// компании, новости и опубликованные компании — на каждом языке.
+// компании, и опубликованные компании — на каждом языке.
 func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 	cat, companies, err := s.listed(r)
 	if err != nil {
@@ -37,7 +37,6 @@ func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	add("/", "")
-	add("/news", "")
 	for _, c := range cat.Categories {
 		add("/services/"+c.Slug, "")
 	}

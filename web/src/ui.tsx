@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { type Category, type Company, type NewsItem, useCatalog } from "./api";
-import { count, rich, t, timeAgo } from "./i18n";
+import { type Category, type Company, useCatalog } from "./api";
+import { count, rich, t } from "./i18n";
 
 export function Stars({ value }: { value: number }) {
   const full = Math.round(value);
@@ -81,23 +81,6 @@ export function CompanyCard({ company, categories }: { company: Company; categor
       <Rating company={company} />
       <UnverifiedBadge company={company} />
     </Link>
-  );
-}
-
-export function NewsRow({ item, action }: { item: NewsItem; action?: ReactNode }) {
-  return (
-    <article className={item.hidden ? "news-row is-hidden" : "news-row"}>
-      <div className="news-meta">
-        <span>{item.source}</span> · <time dateTime={item.publishedAt}>{timeAgo(item.publishedAt)}</time>
-        {action}
-      </div>
-      <h3>
-        <a href={item.url} target="_blank" rel="noopener noreferrer">
-          {item.title}
-        </a>
-      </h3>
-      {item.summary && <p>{item.summary}</p>}
-    </article>
   );
 }
 

@@ -22,7 +22,7 @@ var (
 )
 
 // web отдаёт файлы фронта. Любой другой адрес — index.html: маршруты разбирает
-// браузер. В публичные страницы (каталог, услуги, города, компании, новости) сервер
+// браузер. В публичные страницы (каталог, услуги, города, компании) сервер
 // сразу вставляет <head> и содержимое: многие роботы не выполняют JavaScript.
 func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	clean := path.Clean("/" + r.URL.Path)
@@ -50,6 +50,10 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	lang, clean := i18n.Split(clean)
 	p := &page{Lang: lang, Site: i18n.T(lang, siteName), Title: i18n.T(lang, siteName), NoIndex: true}
 	if !privatePage(clean) {
+		if clean == "/news" { // ленту новостей убрали в декабре 2026
+			http.Redirect(w, r, i18n.Path(lang, "/"), http.StatusMovedPermanently)
+			return
+		}
 		if to := oldFilterURL(r, clean); to != "" {
 			http.Redirect(w, r, i18n.Prefix(lang)+to, http.StatusMovedPermanently)
 			return
@@ -71,7 +75,7 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	}
 	var head, body bytes.Buffer
 	err = pages[lang].ExecuteTemplate(&head, "head", p)
-	if err == nil && (p.Catalog != nil || p.News != nil) {
+	if err == nil && p.Catalog != nil {
 		err = pages[lang].ExecuteTemplate(&body, "body", p)
 	}
 	if err != nil {

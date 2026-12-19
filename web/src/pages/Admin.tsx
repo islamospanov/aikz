@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
   api,
@@ -11,7 +11,6 @@ import {
   type Outreach,
   type Review,
   type ServiceRequest,
-  type Source,
   useAct,
   useCatalog,
   useMe,
@@ -27,7 +26,6 @@ interface Overview {
   claims: Claim[];
   requests: ServiceRequest[];
   reviews: Review[];
-  sources: Source[];
   outreach: Outreach[];
 }
 
@@ -37,14 +35,13 @@ export function Admin() {
   const admin = me.data?.role === "admin";
   const overview = useQuery({ queryKey: ["admin"], queryFn: () => api<Overview>("GET", "/admin/overview"), enabled: admin });
   const act = useAct();
-  const [note, setNote] = useState("");
 
   if (me.isPending) return <Loading />;
   if (!me.data) return <Navigate to={loginLink("/admin")} replace />;
   if (!admin) return <Failure error={new Error("Раздел только для администратора")} />;
   if (overview.isPending) return <Loading />;
   if (overview.isError) return <Failure error={overview.error} />;
-  const { companies, drafts, claims, requests, reviews, sources, outreach } = overview.data;
+  const { companies, drafts, claims, requests, reviews, outreach } = overview.data;
   const pending = companies.filter((c) => c.status === "pending");
   const setStatus = (c: Company, status: Company["status"], note = "") =>
     act.run(() => api("POST", `/admin/companies/${c.id}/status`, { status, note }));
@@ -242,39 +239,6 @@ export function Admin() {
         Все заявки каталога. Компаниям без представителя и без почты их передают вручную — раздел «Передать заявки» выше.
       </p>
       {requests.length > 0 && <RequestList items={requests} incoming />}
-
-      <h2 className="section-title">Источники новостей</h2>
-      <div className="stack">
-        {sources.map((s) => (
-          <div className="row between" key={s.id}>
-            <span>
-              <b>{s.name}</b> <span className="muted">{s.url}</span>{" "}
-              {s.topical && <span className="badge badge-published">только про ИИ</span>}
-            </span>
-            <button className="link" disabled={act.busy} onClick={() => act.run(() => api("DELETE", `/admin/sources/${s.id}`))}>
-              Удалить
-            </button>
-          </div>
-        ))}
-      </div>
-      <SourceForm />
-      <p className="row">
-        <button
-          className="btn btn-ghost btn-small"
-          disabled={act.busy}
-          onClick={async () => {
-            setNote("");
-            let added = 0;
-            const ok = await act.run(async () => {
-              added = (await api<{ added: number }>("POST", "/admin/news/refresh")).added;
-            });
-            if (ok) setNote(`Добавлено новостей: ${added}`);
-          }}
-        >
-          {act.busy ? "Работаем…" : "Обновить ленту сейчас"}
-        </button>
-        {note && <span className="success">{note}</span>}
-      </p>
     </div>
   );
 }
@@ -444,35 +408,5 @@ function DeleteButton({ company, busy, onDelete }: { company: Company; busy: boo
     <button className="link danger" onClick={() => setArmed(true)}>
       Удалить
     </button>
-  );
-}
-
-function SourceForm() {
-  const act = useAct();
-  const [form, setForm] = useState({ name: "", url: "", topical: false });
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (await act.run(() => api("POST", "/admin/sources", form))) setForm({ name: "", url: "", topical: false });
-  };
-  return (
-    <form className="card form" onSubmit={submit}>
-      <h3>Добавить источник</h3>
-      <div className="cols">
-        <Field label="Название">
-          <input required minLength={2} maxLength={60} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        </Field>
-        <Field label="Адрес RSS-ленты">
-          <input type="url" required value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
-        </Field>
-      </div>
-      <label className="check">
-        <input type="checkbox" checked={form.topical} onChange={(e) => setForm({ ...form, topical: e.target.checked })} />
-        Лента целиком про ИИ — брать все статьи без отбора
-      </label>
-      {act.error && <p className="error">{act.error}</p>}
-      <button className="btn btn-small" disabled={act.busy}>
-        Добавить
-      </button>
-    </form>
   );
 }

@@ -41,7 +41,7 @@ func TestSitemap(t *testing.T) {
 	for _, u := range got.URLs {
 		lastMod[u.Loc] = u.LastMod
 	}
-	for _, loc := range []string{"http://aikz.test/", "http://aikz.test/news", published} {
+	for _, loc := range []string{"http://aikz.test/", "http://aikz.test/kk", published} {
 		if _, ok := lastMod[loc]; !ok {
 			t.Errorf("в карте нет %s", loc)
 		}

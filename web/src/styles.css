@@ -495,9 +495,6 @@ input[type="checkbox"] {
 }
 
 .home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 48px;
   padding-bottom: 64px;
 }
 .grid {
@@ -541,53 +538,6 @@ input[type="checkbox"] {
 .add-hint {
   margin-top: 24px;
 }
-.more {
-  display: inline-block;
-  margin-top: 14px;
-  font-weight: 700;
-}
-
-/* ---------- новости ---------- */
-
-.news-list {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 24px;
-}
-.news-row {
-  padding: 18px 0;
-  border-bottom: 1px solid var(--line);
-}
-.news-row h3 {
-  font-size: 1.15rem;
-  margin: 4px 0 6px;
-}
-.news-row h3 a {
-  color: var(--ink);
-}
-.news-row p {
-  margin: 0;
-  color: var(--muted);
-}
-.news-meta {
-  font-size: 0.84rem;
-  color: var(--muted);
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.news-meta .link {
-  margin-left: auto;
-}
-.compact .news-row {
-  padding: 12px 0;
-}
-.compact .news-row h3 {
-  font-size: 0.98rem;
-  font-weight: 600;
-  margin-bottom: 0;
-}
-
 /* ---------- компания ---------- */
 
 .company {
@@ -734,7 +684,6 @@ th {
 }
 
 @media (max-width: 900px) {
-  .home,
   .company {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;

@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, type Company, type NewsItem, useCatalog, useTitle } from "../api";
+import { api, type Company, useCatalog, useTitle } from "../api";
 import { count, rich, t } from "../i18n";
 import { useTrackSearch } from "../track";
-import { CompanyCard, Failure, Loading, NewsRow, NotFound } from "../ui";
+import { CompanyCard, Failure, Loading, NotFound } from "../ui";
 
 /**
  * Каталог: главная, страница услуги (/services/:service) и города (/cities/:citySlug).
@@ -65,7 +65,6 @@ export function Home() {
     placeholderData: keepPreviousData,
     enabled: !citySlug || Boolean(cityPage),
   });
-  const news = useQuery({ queryKey: ["news", "home"], queryFn: () => api<NewsItem[]>("GET", "/news?limit=5") });
   const filtered = Boolean(search || category || city);
 
   if (catalog.isError && !home) return <Failure error={catalog.error} />;
@@ -184,28 +183,6 @@ export function Home() {
             </>
           )}
         </section>
-
-        <aside>
-          <h2 className="section-title">{t("Новости ИИ")}</h2>
-          {news.isPending ? (
-            <Loading />
-          ) : news.isError ? (
-            <Failure error={news.error} />
-          ) : news.data.length === 0 ? (
-            <p className="muted">{t("Лента собирается, загляните чуть позже.")}</p>
-          ) : (
-            <>
-              <div className="news-list compact">
-                {news.data.map((n) => (
-                  <NewsRow key={n.id} item={{ ...n, summary: "" }} />
-                ))}
-              </div>
-              <Link to="/news" className="more">
-                {t("Все новости →")}
-              </Link>
-            </>
-          )}
-        </aside>
       </div>
     </>
   );

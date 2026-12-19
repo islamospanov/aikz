@@ -68,7 +68,6 @@ type page struct {
 	Service   string // slug услуги
 	Catalog   *catalogData
 	Companies []store.Company
-	News      []store.News
 
 	Company *store.Company
 	City    *store.City
@@ -99,9 +98,6 @@ func (s *Server) publicPage(r *http.Request, lang, path string) (*page, error) {
 	for _, l := range i18n.Langs {
 		p.Alternates = append(p.Alternates, alternate{Lang: l, URL: s.link(l, path), Path: i18n.Path(l, path), Label: langLabels[l]})
 	}
-	if path == "/news" {
-		return p, s.newsPage(ctx, p)
-	}
 	var err error
 	if p.Catalog, err = s.catalogData(ctx, lang); err != nil {
 		return nil, err
@@ -114,18 +110,6 @@ func (s *Server) publicPage(r *http.Request, lang, path string) (*page, error) {
 		return p, s.catalogPage(r, p, kind, slug)
 	}
 	return nil, store.ErrNotFound
-}
-
-func (s *Server) newsPage(ctx context.Context, p *page) (err error) {
-	p.H1 = p.t("Новости об искусственном интеллекте")
-	p.Title = p.H1 + " — " + p.Site
-	p.Lead = p.t("Собираем из казахстанских и мировых изданий. Короткое резюме пишет ИИ, полный текст — по ссылке на источник.")
-	p.Description = p.Lead
-	if p.News, err = s.Store.ListNews(ctx, 0, 20, false); err != nil {
-		return err
-	}
-	p.Boot = []bootQuery{{[]any{"news", "feed", false}, ld{"pages": []any{p.News}, "pageParams": []int{0}}}}
-	return nil
 }
 
 // catalogPage — главная, страница услуги (/services/<slug>) или города (/cities/<slug>).
@@ -167,14 +151,11 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 	default:
 		p.Home = true
 		p.Title = p.t("ИИ-компании Казахстана: у кого заказать внедрение и интеграцию ИИ")
-		p.Description = p.t("Каталог компаний, которые внедряют искусственный интеллект в Казахстане: услуги, отзывы клиентов, заявка в один шаг и лента новостей об ИИ.")
+		p.Description = p.t("Каталог компаний, которые внедряют искусственный интеллект в Казахстане: услуги, отзывы клиентов и заявка в один шаг.")
 		p.H1 = p.t("Кто внедряет ИИ в Казахстане")
 		p.Lead = p.t("Компании, которые делают чат-ботов, компьютерное зрение, аналитику, автоматизацию и интеграцию ИИ. Сравните по отзывам и оставьте заявку — без звонков и поиска контактов.")
 	}
 	if p.Companies, err = s.Store.Companies(ctx, f); err != nil {
-		return err
-	}
-	if p.News, err = s.Store.ListNews(ctx, 0, 5, false); err != nil {
 		return err
 	}
 	// Пустая страница услуги в поиске бесполезна: откроем её, когда появятся компании.
@@ -182,7 +163,6 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 	p.Boot = []bootQuery{
 		{[]any{"catalog"}, p.Catalog},
 		{[]any{"companies", f.Query, f.Category, f.City}, p.Companies},
-		{[]any{"news", "home"}, p.News},
 	}
 	items := []ld{}
 	for i, c := range p.Companies {
