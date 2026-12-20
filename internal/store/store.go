@@ -271,7 +271,6 @@ type Company struct {
 	Phone       string `json:"phone"`
 	Telegram    string `json:"telegram"`
 	Instagram   string `json:"instagram"`
-	FoundedYear *int   `json:"foundedYear"`
 	Status      string `json:"status"`
 	// ModerationNote — причина отказа от модератора. Видна только тем, кому видна
 	// неопубликованная карточка: при публикации стирается.
@@ -342,7 +341,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 	}
 	args = append(args, f.Lang)
 	q := `SELECT c.id, c.slug, c.name, c.tagline, c.description, c.city, c.website, c.email, c.phone, c.telegram,
-			c.instagram, c.founded_year, c.status, c.moderation_note, c.owner_id, c.created_at, c.updated_at,
+			c.instagram, c.status, c.moderation_note, c.owner_id, c.created_at, c.updated_at,
 			ARRAY(SELECT category_slug FROM company_categories x WHERE x.company_id = c.id ORDER BY 1),
 			COALESCE((SELECT avg(rating)::float8 FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden), 0) AS rating,
 			(SELECT count(*) FROM reviews r WHERE r.company_id = c.id AND NOT r.hidden) AS reviews,
@@ -363,7 +362,7 @@ func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, erro
 		var c Company
 		var tagline, description *string
 		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Tagline, &c.Description, &c.City, &c.Website, &c.Email, &c.Phone,
-			&c.Telegram, &c.Instagram, &c.FoundedYear, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.UpdatedAt, &c.Categories, &c.Rating, &c.Reviews,
+			&c.Telegram, &c.Instagram, &c.Status, &c.ModerationNote, &c.OwnerID, &c.CreatedAt, &c.UpdatedAt, &c.Categories, &c.Rating, &c.Reviews,
 			&c.TextLang, &tagline, &description); err != nil {
 			return nil, err
 		}
@@ -429,17 +428,17 @@ func saveCompany(ctx context.Context, tx pgx.Tx, c *Company) error {
 			c.Slug = fmt.Sprintf("%s-%d", base, n)
 		}
 		err := tx.QueryRow(ctx, `INSERT INTO companies (slug, name, tagline, description, city, website, email, phone,
-				telegram, instagram, founded_year, status, owner_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id, created_at, updated_at`,
+				telegram, instagram, status, owner_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, created_at, updated_at`,
 			c.Slug, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.Instagram,
-			c.FoundedYear, c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt, &c.UpdatedAt)
+			c.Status, c.OwnerID).Scan(&c.ID, &c.CreatedAt, &c.UpdatedAt)
 		if err != nil {
 			return err
 		}
 	} else {
 		tag, err := tx.Exec(ctx, `UPDATE companies SET name = $2, tagline = $3, description = $4, city = $5, website = $6,
-				email = $7, phone = $8, telegram = $9, instagram = $10, founded_year = $11, updated_at = now() WHERE id = $1`,
-			c.ID, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.Instagram, c.FoundedYear)
+				email = $7, phone = $8, telegram = $9, instagram = $10, updated_at = now() WHERE id = $1`,
+			c.ID, c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram, c.Instagram)
 		if err != nil {
 			return err
 		}
@@ -472,19 +471,18 @@ type CompanyFields struct {
 	Phone       string   `json:"phone"`
 	Telegram    string   `json:"telegram"`
 	Instagram   string   `json:"instagram"`
-	FoundedYear *int     `json:"foundedYear"`
 	Categories  []string `json:"categories"`
 }
 
 func (c *Company) Fields() CompanyFields {
 	return CompanyFields{c.Name, c.Tagline, c.Description, c.City, c.Website, c.Email, c.Phone, c.Telegram,
-		c.Instagram, c.FoundedYear, slices.Clone(c.Categories)}
+		c.Instagram, slices.Clone(c.Categories)}
 }
 
 func (f CompanyFields) applyTo(c *Company) {
 	c.Name, c.Tagline, c.Description, c.City = f.Name, f.Tagline, f.Description, f.City
 	c.Website, c.Email, c.Phone, c.Telegram, c.Instagram = f.Website, f.Email, f.Phone, f.Telegram, f.Instagram
-	c.FoundedYear, c.Categories = f.FoundedYear, slices.Clone(f.Categories)
+	c.Categories = slices.Clone(f.Categories)
 }
 
 // Equal сравнивает поля; порядок категорий не важен.
@@ -492,8 +490,7 @@ func (f CompanyFields) Equal(o CompanyFields) bool {
 	a, b := slices.Clone(f.Categories), slices.Clone(o.Categories)
 	slices.Sort(a)
 	slices.Sort(b)
-	sameYear := (f.FoundedYear == nil) == (o.FoundedYear == nil) && (f.FoundedYear == nil || *f.FoundedYear == *o.FoundedYear)
-	return sameYear && slices.Equal(a, b) && f.Name == o.Name && f.Tagline == o.Tagline && f.Description == o.Description &&
+	return slices.Equal(a, b) && f.Name == o.Name && f.Tagline == o.Tagline && f.Description == o.Description &&
 		f.City == o.City && f.Website == o.Website && f.Email == o.Email && f.Phone == o.Phone && f.Telegram == o.Telegram &&
 		f.Instagram == o.Instagram
 }

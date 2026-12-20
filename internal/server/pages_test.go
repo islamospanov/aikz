@@ -24,11 +24,10 @@ func TestPublicPages(t *testing.T) {
 	}
 	n := time.Now().UnixNano()
 	city := fmt.Sprintf("Город %d", n)
-	year := 2019
 	add := func(name, status string) *store.Company {
 		t.Helper()
 		c := &store.Company{Name: fmt.Sprintf("%s %d", name, n), Tagline: "Боты </script><b>", Description: "Первый абзац\nВторой абзац",
-			City: city, Phone: "+7 700 000 00 01", FoundedYear: &year, Status: status, Categories: []string{"chatbots"}}
+			City: city, Phone: "+7 700 000 00 01", Status: status, Categories: []string{"chatbots"}}
 		if err := st.SaveCompany(t.Context(), c); err != nil {
 			t.Fatal(err)
 		}
@@ -49,8 +48,8 @@ func TestPublicPages(t *testing.T) {
 		{"/companies/" + pub.Slug, 200, []string{"<h1>" + pub.Name, "<p>Второй абзац</p>", "/cities/" + citySlug, `"@type":"Organization"`}},
 		{"/kk", 200, []string{pub.Name, `href="http://aikz.test/kk"`, `hreflang="en" href="http://aikz.test/en"`, `hreflang="x-default" href="http://aikz.test/"`, faq["kk"][0].Q, "Чат-боттар мен ассистенттер"}},
 		{"/en/services/chatbots", 200, []string{"Chatbots and assistants: companies in Kazakhstan", `href="http://aikz.test/en/services/chatbots"`, `href="/en/companies/` + pub.Slug}},
-		{"/en/companies/" + pub.Slug, 200, []string{"In business since 2019", "Not confirmed by the company", "/en/cities/" + citySlug}},
-		{"/th/companies/" + pub.Slug, 200, []string{"ดำเนินงานตั้งแต่ปี 2019", `<meta property="og:locale" content="th_TH">`}},
+		{"/en/companies/" + pub.Slug, 200, []string{"Not confirmed by the company", "/en/cities/" + citySlug}},
+		{"/th/companies/" + pub.Slug, 200, []string{`<meta property="og:locale" content="th_TH">`}},
 		{"/zh/services/vision", 200, []string{"计算机视觉：哈萨克斯坦公司"}},
 		{"/zh", 200, []string{faq["zh"][0].Q, `hreflang="th" href="http://aikz.test/th"`}},
 		{"/en/login", 200, []string{"noindex", "AI companies of Kazakhstan"}},

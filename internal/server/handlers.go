@@ -349,7 +349,6 @@ type companyInput struct {
 	Phone       string   `json:"phone"`
 	Telegram    string   `json:"telegram"`
 	Instagram   string   `json:"instagram"`
-	FoundedYear *int     `json:"foundedYear"`
 	Categories  []string `json:"categories"`
 }
 
@@ -417,10 +416,6 @@ func (s *Server) apply(r *http.Request, in *companyInput, c *store.Company) (err
 	}
 	if c.Website == "" && c.Email == "" && c.Phone == "" && c.Telegram == "" && c.Instagram == "" {
 		return fail(http.StatusBadRequest, "укажите хотя бы один контакт: сайт, почту, телефон, Telegram или Instagram")
-	}
-	c.FoundedYear = in.FoundedYear
-	if y := in.FoundedYear; y != nil && (*y < 1950 || *y > time.Now().Year()) {
-		return fail(http.StatusBadRequest, "проверьте год основания")
 	}
 
 	cats, err := s.Store.Categories(r.Context(), i18n.RU)

@@ -25,7 +25,6 @@ var pages = func() map[string]*template.Template {
 		out[lang] = template.Must(template.New("").Funcs(template.FuncMap{
 			"t":    func(ru string, args ...any) string { return i18n.T(lang, ru, args...) },
 			"date": func(t time.Time) string { return i18n.Date(lang, t) },
-			"year": func(y *int) int { return *y }, // иначе %d напечатает адрес
 			"base": func() string { return i18n.Prefix(lang) },
 			"home": func() string { return i18n.Path(lang, "/") },
 			"logo": func() template.HTML {
@@ -213,9 +212,6 @@ func (s *Server) companyPage(ctx context.Context, p *page, slug string) error {
 	set("telephone", c.Phone)
 	if c.City != "" {
 		org["address"] = ld{"@type": "PostalAddress", "addressLocality": p.CityName(c.City)}
-	}
-	if c.FoundedYear != nil {
-		org["foundingDate"] = fmt.Sprint(*c.FoundedYear)
 	}
 	services := []string{}
 	for _, slug := range c.Categories {

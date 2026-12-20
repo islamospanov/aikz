@@ -114,7 +114,6 @@ export function CompanyPage() {
             </p>
             <p className="company-facts">
               {city ? <Link to={`/cities/${city.slug}`}>{city.label}</Link> : <span>{c.city}</span>}
-              {c.foundedYear && <span>{t("Работает с {year} года", { year: c.foundedYear })}</span>}
               <Rating company={c} />
               <UnverifiedBadge company={c} />
               <span>{t("Обновлено {date}", { date: formatDate(c.updatedAt) })}</span>

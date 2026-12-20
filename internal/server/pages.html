@@ -64,7 +64,6 @@
 <h1>{{.Name}}</h1>
 <p class="lead">{{.Shown.Tagline}}</p>
 <p class="company-facts">{{with $p.City}}<a href="{{base}}/cities/{{.Slug}}">{{.Label}}</a>{{end}}
-{{with .FoundedYear}}<span>{{t "Работает с %d года" (year .)}}</span>{{end}}
 {{template "rating" .}}
 {{if not .Claimed}}<span class="badge badge-unverified">{{t "Не подтверждена компанией"}}</span>{{end}}
 <span>{{t "Обновлено %s" (date .UpdatedAt)}}</span></p>

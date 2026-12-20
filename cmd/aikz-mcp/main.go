@@ -260,7 +260,6 @@ type fields struct {
 	Phone       string   `json:"phone,omitempty" jsonschema:"телефон компании с её сайта"`
 	Telegram    string   `json:"telegram,omitempty" jsonschema:"Telegram компании без @"`
 	Instagram   string   `json:"instagram,omitempty" jsonschema:"Instagram компании: ник без @ или ссылка на профиль"`
-	FoundedYear *int     `json:"foundedYear,omitempty" jsonschema:"год основания"`
 	Categories  []string `json:"categories,omitempty" jsonschema:"slug услуг из инструмента categories, хотя бы одна"`
 }
 
@@ -279,9 +278,6 @@ func (f fields) merge(co *store.Company) {
 	set(&co.Phone, f.Phone)
 	set(&co.Telegram, f.Telegram)
 	set(&co.Instagram, f.Instagram)
-	if f.FoundedYear != nil {
-		co.FoundedYear = f.FoundedYear
-	}
 	if len(f.Categories) > 0 {
 		co.Categories = f.Categories
 	}
@@ -303,7 +299,7 @@ type createInput struct {
 type updateInput struct {
 	Slug string `json:"slug" jsonschema:"slug карточки"`
 	fields
-	Clear []string `json:"clear,omitempty" jsonschema:"поля, которые нужно очистить: website, email, phone, telegram, instagram, foundedYear"`
+	Clear []string `json:"clear,omitempty" jsonschema:"поля, которые нужно очистить: website, email, phone, telegram, instagram"`
 }
 
 func result(v any) (*mcp.CallToolResult, any, error) {
@@ -417,8 +413,6 @@ func (c *client) register(s *mcp.Server) {
 				co.Telegram = ""
 			case "instagram":
 				co.Instagram = ""
-			case "foundedYear":
-				co.FoundedYear = nil
 			default:
 				return nil, nil, fmt.Errorf("clear: поле %q очистить нельзя", f)
 			}
@@ -443,7 +437,6 @@ type companyBody struct {
 	Phone       string   `json:"phone"`
 	Telegram    string   `json:"telegram"`
 	Instagram   string   `json:"instagram"`
-	FoundedYear *int     `json:"foundedYear"`
 	Categories  []string `json:"categories"`
 }
 
@@ -452,9 +445,9 @@ func toBody(f fields) companyBody {
 	if cats == nil {
 		cats = []string{}
 	}
-	return companyBody{f.Name, f.Tagline, f.Description, f.City, f.Website, f.Email, f.Phone, f.Telegram, f.Instagram, f.FoundedYear, cats}
+	return companyBody{f.Name, f.Tagline, f.Description, f.City, f.Website, f.Email, f.Phone, f.Telegram, f.Instagram, cats}
 }
 
 func fieldsOf(co *store.Company) fields {
-	return fields{co.Name, co.Tagline, co.Description, co.City, co.Website, co.Email, co.Phone, co.Telegram, co.Instagram, co.FoundedYear, co.Categories}
+	return fields{co.Name, co.Tagline, co.Description, co.City, co.Website, co.Email, co.Phone, co.Telegram, co.Instagram, co.Categories}
 }

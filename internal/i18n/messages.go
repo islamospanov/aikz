@@ -142,11 +142,6 @@ var messages = map[string][4]string{
 		"Not confirmed by the company",
 		"บริษัทยังไม่ได้ยืนยัน",
 		"未经公司确认"},
-	"Работает с %d года": {
-		"%d жылдан бері жұмыс істейді",
-		"In business since %d",
-		"ดำเนินงานตั้งแต่ปี %d",
-		"成立于%d年"},
 	"Переведено автоматически.": {
 		"Автоматты түрде аударылған.",
 		"Translated automatically.",
@@ -331,11 +326,6 @@ var messages = map[string][4]string{
 		"add at least one contact: website, email, phone, Telegram or Instagram",
 		"โปรดระบุช่องทางติดต่ออย่างน้อยหนึ่งช่องทาง: เว็บไซต์ อีเมล โทรศัพท์ Telegram หรือ Instagram",
 		"请至少填写一种联系方式：网站、邮箱、电话、Telegram或Instagram"},
-	"проверьте год основания": {
-		"құрылған жылын тексеріңіз",
-		"check the founding year",
-		"โปรดตรวจสอบปีที่ก่อตั้ง",
-		"请检查成立年份"},
 	"выберите хотя бы одну услугу": {
 		"кемінде бір қызметті таңдаңыз",
 		"choose at least one service",

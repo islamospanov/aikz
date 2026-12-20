@@ -16,7 +16,6 @@ const empty = {
   phone: "",
   telegram: "",
   instagram: "",
-  foundedYear: "",
   categories: [] as string[],
 };
 
@@ -38,7 +37,7 @@ export function CompanyForm() {
   useEffect(() => {
     // Если правка уже на проверке или отклонена, продолжаем с неё, а не с версии из каталога.
     const fields = draft?.fields ?? company;
-    if (fields) setForm({ ...empty, ...fields, foundedYear: fields.foundedYear?.toString() ?? "" });
+    if (fields) setForm({ ...empty, ...fields });
   }, [company?.id]);
 
   if (me.isPending || (slug && existing.isPending)) return <Loading />;
@@ -68,7 +67,6 @@ export function CompanyForm() {
       phone: form.phone,
       telegram: form.telegram,
       instagram: form.instagram,
-      foundedYear: form.foundedYear ? Number(form.foundedYear) : null,
       categories: form.categories,
     };
     let saved: Company | undefined;
@@ -137,21 +135,16 @@ export function CompanyForm() {
         <Field label={t("Описание")} hint={t("Какие задачи решаете, с кем работали, чем отличаетесь")}>
           <textarea rows={8} required minLength={30} maxLength={5000} {...bind("description")} />
         </Field>
-        <div className="cols">
-          <Field label={t("Город")}>
-            <input required minLength={2} maxLength={60} list="cities" {...bind("city")} />
-            <datalist id="cities">
-              {catalog.data?.cities.map((c) => (
-                <option key={c.slug} value={c.name}>
-                  {c.label}
-                </option>
-              ))}
-            </datalist>
-          </Field>
-          <Field label={t("Год основания")}>
-            <input type="number" min={1950} max={new Date().getFullYear()} {...bind("foundedYear")} />
-          </Field>
-        </div>
+        <Field label={t("Город")}>
+          <input required minLength={2} maxLength={60} list="cities" {...bind("city")} />
+          <datalist id="cities">
+            {catalog.data?.cities.map((c) => (
+              <option key={c.slug} value={c.name}>
+                {c.label}
+              </option>
+            ))}
+          </datalist>
+        </Field>
         <h3>{t("Контакты")}</h3>
         <p className="field-hint">{t("Нужен хотя бы один. На почту будут приходить заявки из каталога.")}</p>
         <div className="cols">

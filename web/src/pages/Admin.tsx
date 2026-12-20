@@ -249,7 +249,6 @@ const fieldLabels: [keyof CompanyFields, string][] = [
   ["categories", "Услуги"],
   ["description", "Описание"],
   ["city", "Город"],
-  ["foundedYear", "Год основания"],
   ["website", "Сайт"],
   ["email", "Почта для заявок"],
   ["phone", "Телефон"],

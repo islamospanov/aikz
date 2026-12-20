@@ -47,7 +47,6 @@ export interface Company {
   telegram: string;
   /** Ник в Instagram без @. */
   instagram: string;
-  foundedYear: number | null;
   status: "pending" | "published" | "rejected";
   /** Причина отказа от модератора; видна только представителю и админу. */
   moderationNote: string;
@@ -72,7 +71,6 @@ export type CompanyFields = Pick<
   | "phone"
   | "telegram"
   | "instagram"
-  | "foundedYear"
   | "categories"
 >;
 
