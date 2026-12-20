@@ -49,7 +49,14 @@ function Header() {
           {me ? (
             <>
               <NavLink to="/cabinet">{t("Кабинет")}</NavLink>
-              {me.role === "admin" && <NavLink to="/admin">{t("Модерация")}</NavLink>}
+              {me.role === "admin" && (
+                <>
+                  <NavLink to="/admin" end>
+                    {t("Модерация")}
+                  </NavLink>
+                  <NavLink to="/admin/stats">{t("Статистика")}</NavLink>
+                </>
+              )}
               <button
                 className="link"
                 onClick={() => act.run(() => api("POST", "/auth/logout")).then((ok) => ok && navigate("/"))}

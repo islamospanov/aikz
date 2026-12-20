@@ -48,10 +48,7 @@ export function Admin() {
 
   return (
     <div className="wrap page admin">
-      <div className="row between">
-        <h1>Модерация</h1>
-        <Link to="/admin/stats">Статистика сайта</Link>
-      </div>
+      <h1>Модерация</h1>
       {act.error && (
         <p className="error" role="alert">
           {act.error}
