@@ -135,8 +135,8 @@ export function CompanyForm() {
         <Field label={t("Описание")} hint={t("Какие задачи решаете, с кем работали, чем отличаетесь")}>
           <textarea rows={8} required minLength={30} maxLength={5000} {...bind("description")} />
         </Field>
-        <Field label={t("Город")}>
-          <input required minLength={2} maxLength={60} list="cities" {...bind("city")} />
+        <Field label={t("Город")} hint={t("Необязательно: где находится компания")}>
+          <input maxLength={60} list="cities" {...bind("city")} />
           <datalist id="cities">
             {catalog.data?.cities.map((c) => (
               <option key={c.slug} value={c.name}>

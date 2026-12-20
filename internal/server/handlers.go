@@ -384,7 +384,7 @@ func (s *Server) apply(r *http.Request, in *companyInput, c *store.Company) (err
 	if c.Description, err = text("Описание", in.Description, 30, 5000); err != nil {
 		return err
 	}
-	if c.City, err = text("Город", in.City, 2, 60); err != nil {
+	if c.City, err = text("Город", in.City, 0, 60); err != nil {
 		return err
 	}
 	if c.Phone, err = text("Телефон", in.Phone, 0, 40); err != nil {
@@ -455,8 +455,12 @@ func (s *Server) createCompany(r *http.Request, u *store.User) (any, error) {
 		return nil, err
 	}
 	if c.Status == store.StatusPending {
+		city := ""
+		if c.City != "" {
+			city = ", " + c.City
+		}
 		s.notifyAdmins(r, "Новая компания на модерации: "+c.Name, fmt.Sprintf(
-			"%s (%s) подал(а) компанию «%s», %s.\n\n%s\n", u.Name, u.Email, c.Name, c.City, c.Tagline))
+			"%s (%s) подал(а) компанию «%s»%s.\n\n%s\n", u.Name, u.Email, c.Name, city, c.Tagline))
 	}
 	return c, nil
 }

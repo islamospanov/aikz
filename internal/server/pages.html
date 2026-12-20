@@ -43,7 +43,7 @@
 <section>
 <h2 class="section-title">{{t "Компании"}} <span class="count">{{len .Companies}}</span></h2>
 <div class="grid">{{range .Companies}}
-<a class="card company-card" href="{{base}}/companies/{{.Slug}}"><h3>{{.Name}}</h3><span class="muted">{{$p.CityName .City}}</span>
+<a class="card company-card" href="{{base}}/companies/{{.Slug}}"><h3>{{.Name}}</h3>{{with .City}}<span class="muted">{{$p.CityName .}}</span>{{end}}
 <p>{{.Shown.Tagline}}</p>
 <span class="tags">{{range .Categories}}<span class="tag">{{$p.ServiceName .}}</span> {{end}}</span>
 {{template "rating" .}}{{if not .Claimed}} <span class="badge badge-unverified">{{t "Не подтверждена компанией"}}</span>{{end}}</a>

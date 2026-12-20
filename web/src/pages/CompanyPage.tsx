@@ -113,7 +113,7 @@ export function CompanyPage() {
               {text.tagline}
             </p>
             <p className="company-facts">
-              {city ? <Link to={`/cities/${city.slug}`}>{city.label}</Link> : <span>{c.city}</span>}
+              {city ? <Link to={`/cities/${city.slug}`}>{city.label}</Link> : c.city && <span>{c.city}</span>}
               <Rating company={c} />
               <UnverifiedBadge company={c} />
               <span>{t("Обновлено {date}", { date: formatDate(c.updatedAt) })}</span>

@@ -254,7 +254,7 @@ type fields struct {
 	Name        string   `json:"name,omitempty" jsonschema:"название компании, 2–100 символов"`
 	Tagline     string   `json:"tagline,omitempty" jsonschema:"коротко, чем компания занимается: 10–160 символов"`
 	Description string   `json:"description,omitempty" jsonschema:"описание своими словами по фактам с сайта: 30–5000 символов, абзацы через пустую строку"`
-	City        string   `json:"city,omitempty" jsonschema:"город в Казахстане, например Алматы или Астана"`
+	City        string   `json:"city,omitempty" jsonschema:"город в Казахстане, например Алматы или Астана; если он нигде не указан, не передавай и не угадывай"`
 	Website     string   `json:"website,omitempty" jsonschema:"сайт компании"`
 	Email       string   `json:"email,omitempty" jsonschema:"общая рабочая почта компании; сюда уходят заявки клиентов"`
 	Phone       string   `json:"phone,omitempty" jsonschema:"телефон компании с её сайта"`
@@ -299,7 +299,7 @@ type createInput struct {
 type updateInput struct {
 	Slug string `json:"slug" jsonschema:"slug карточки"`
 	fields
-	Clear []string `json:"clear,omitempty" jsonschema:"поля, которые нужно очистить: website, email, phone, telegram, instagram"`
+	Clear []string `json:"clear,omitempty" jsonschema:"поля, которые нужно очистить: city, website, email, phone, telegram, instagram"`
 }
 
 func result(v any) (*mcp.CallToolResult, any, error) {
@@ -358,7 +358,7 @@ func (c *client) register(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_company",
-		Description: "Заводит карточку компании без представителя. Обязательны name, tagline, description, city, " +
+		Description: "Заводит карточку компании без представителя. Обязательны name, tagline, description, " +
 			"categories и хотя бы один контакт (website, email, phone, telegram или instagram). Карточка сразу появляется в каталоге " +
 			"с меткой «Не подтверждена компанией». Если нашлась карточка с тем же названием, сайтом или Instagram, вернёт ошибку со списком.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in createInput) (*mcp.CallToolResult, any, error) {
@@ -403,6 +403,8 @@ func (c *client) register(s *mcp.Server) {
 		in.fields.merge(co)
 		for _, f := range in.Clear {
 			switch f {
+			case "city":
+				co.City = ""
 			case "website":
 				co.Website = ""
 			case "email":

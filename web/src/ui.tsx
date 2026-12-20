@@ -73,7 +73,9 @@ export function CompanyCard({ company, categories }: { company: Company; categor
         <Avatar name={company.name} />
         <div>
           <h3>{company.name}</h3>
-          <span className="muted">{cities?.find((c) => c.name === company.city)?.label ?? company.city}</span>
+          {company.city && (
+            <span className="muted">{cities?.find((c) => c.name === company.city)?.label ?? company.city}</span>
+          )}
         </div>
       </div>
       <p>{(company.translation ?? company).tagline}</p>
