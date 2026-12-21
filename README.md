@@ -1,103 +1,108 @@
-# aikz
+# aikz — AI companies of Kazakhstan
 
-Каталог компаний, которые оказывают услуги в сфере ИИ в Казахстане: карточки компаний, заявки от клиентов и отзывы. `aikz` — рабочее название.
+A directory of companies that build AI solutions in Kazakhstan: chatbots, computer vision, LLM integrations, automation. Clients compare companies by service, city and reviews and send a request without signing up. Companies claim their profile and receive the requests in a dashboard and by email.
 
-## Что умеет
+**Live:** https://aikz.1sky.dev · in Russian, Kazakh, English, Thai and Chinese · [README in Russian](README.ru.md)
 
-- **Каталог.** Поиск, фильтр по услугам и городу, рейтинг по отзывам.
-- **Заявка.** Форма на странице компании, вход не нужен. Заявка сохраняется, видна представителю компании в кабинете и уходит на почту компании (если настроен SMTP).
-- **Передать заявки.** Компания без почты и представителя (часто это карточка, заведённая по Instagram) сама о заявке не узнает. Администратору приходит письмо, а в `/admin` появляется очередь «Передать заявки». Для каждой компании там готовый текст сообщения со ссылкой-приглашением и кнопка «Открыть Direct» (или Telegram). Сообщение отправляет сам администратор: Instagram не даёт писать первым через API. Данных клиентов в сообщении нет, оно зовёт подтвердить карточку. Отметка «Написал(а) компании» убирает её из очереди до следующей заявки.
-- **Приглашение.** В ссылке из сообщения одноразовый код карточки. Кто откроет её, войдя с подтверждённой почтой, сразу становится представителем, без модерации, и видит в кабинете все заявки, в том числе прошлые. Код гасится, как только у карточки появляется представитель. Если код не подошёл, можно запросить доступ обычным путём.
-- **Отзывы.** Один отзыв от пользователя на компанию, оценка 1–5. Метка «Обращался через каталог» — если автор оставлял этой компании заявку. Представитель компании может ответить.
-- **Компании.** Стартовый список ведёт администратор: через сайт или из Claude Code через MCP (см. ниже). Пока у карточки нет представителя, на ней и в каталоге метка «Не подтверждена компанией». Любой пользователь с подтверждённой почтой может подать свою компанию или запросить доступ к уже существующей карточке («Это ваша компания?»).
-- **Модерация компаний.** Поданная карточка видна только автору, пока её не одобрит администратор. Администраторам приходит письмо о новой карточке, автору — о решении. Отказ можно сопроводить причиной: она приходит в письме и видна на карточке. После правки отклонённая карточка снова уходит на модерацию. Правки представителя к опубликованной карточке тоже проходят проверку: до решения в каталоге прежняя версия, модератор видит только изменённые поля (было → стало). Если представитель успел изменить правку, пока модератор её смотрел, решение не применится. Админ правит карточки сразу.
-- **Вход.** Почта и пароль. После регистрации на почту приходит ссылка для подтверждения (действует сутки, срабатывает один раз). Без подтверждения можно войти и оставлять заявки, но нельзя подать компанию, запросить доступ к карточке и оставить отзыв. Забытый пароль сбрасывается по ссылке из письма: ссылка действует час и срабатывает один раз, после сброса закрываются все сессии, а почта считается подтверждённой. Без SMTP ссылки пишутся в лог сервера.
-- **Модерация** (`/admin`): очередь компаний, правки карточек, заявки на карточки, передача заявок компаниям без почты, скрытие отзывов.
-- **Статистика** (`/admin/stats`): посетители и просмотры по дням, что искали и чего не нашли, источники (домен или `utm_*`), страницы, воронка «зашёл → открыл карточку → контакт или заявка» и то же по каждой компании: клики по контактам, начатые и отправленные заявки. Считает сам сайт, без cookie и сторонних сервисов: события лежат в таблице `events` вместе с IP, браузером и аккаунтом вошедшего. Боты, администраторы и представитель в своей карточке не считаются. Поиск записывается, когда человек перестал печатать.
+![Home page](docs/screenshot.webp)
 
-## Языки
+**Stack:** Go 1.27 (standard library HTTP, pgx), PostgreSQL 16, React 19 + TypeScript + Vite, Claude API, Docker, Kubernetes (k3s), Flux, GitHub Actions.
 
-Русский — без префикса (`/cities/almaty`), казахский — `/kk/cities/almaty`, английский — `/en/cities/almaty`, тайский — `/th/cities/almaty`, китайский (упрощённый) — `/zh/cities/almaty`. Язык задаёт только адрес: сам сайт никого не перенаправляет. Страницы связаны через `hreflang`, в карте сайта есть все версии.
+## Features
 
-- Ключ перевода — русский текст. Сервер (страницы, ошибки, письма): `internal/i18n/messages.go`, фронт: `web/src/messages.ts`. Без перевода фронт не соберётся, а на сервере упадёт `TestTranslations`.
-- Названия и вступления услуг — столбцы `*_kk`, `*_en`, `*_th`, `*_zh` в `categories`, частые вопросы — `internal/server/faq.go`, города — `cities` в `internal/i18n/messages.go`. Нет перевода — показываем русский.
-- Фронт передаёт язык в API заголовком `X-Lang`. Письма приходят на языке, на котором человек зарегистрировался или последний раз входил.
-- Админка, письма администраторам и `/llms.txt` — только на русском. В статистике адреса страниц считаются без префикса языка.
+- **Catalog.** Search by name, description and service, filters by service and city, rating from reviews. Search also matches translated descriptions and service names in every language.
+- **Requests.** A client sends a request from the company page without an account. It is stored first and then emailed, so a mail outage never loses a lead.
+- **Lead relay.** Many companies are listed from public data and have no email. For them the admin gets a ready message with a one-time invite link and a button that opens Instagram Direct or Telegram. Whoever opens the link with a verified email becomes the company's representative and sees all past requests.
+- **Moderation.** New companies and edits to published profiles wait for approval. The moderator sees a field-by-field diff, and a decision is rejected if the representative changed the edit while it was being reviewed (optimistic concurrency).
+- **Reviews.** One per user per company, 1–5 stars, a "contacted via the catalog" badge if the author sent a request, replies from the company.
+- **Machine translation.** Published profiles are translated into the other four languages by Claude in a background worker; failed attempts back off up to once a day. The translation is a separate field in the API, so the edit form always works with the original text.
+- **SEO without SSR framework.** The frontend is an SPA, but the Go server renders public pages with content, `hreflang`, canonical URLs and schema.org markup, and embeds the initial API data for React to hydrate from. Also `sitemap.xml`, `robots.txt` and `llms.txt`, generated from the database.
+- **Privacy-friendly analytics.** Visitors, searches with no results, traffic sources and `utm_*`, a funnel from visit to request, and contact clicks per company. Collected by the site itself, without cookies or third-party scripts; bots and admins are excluded.
+- **MCP server.** `cmd/aikz-mcp` lets Claude Code read a company's website and create or update its profile through the same API and validation as the web form, with duplicate detection by name, website and Instagram.
 
-## Запуск
+## Architecture
 
-Нужны Go 1.27, Node.js и Docker.
-
-| Команда | Что делает |
-|---|---|
-| `make run` | Postgres в Docker (порт 5434), сборка фронта, сервер на `http://localhost:8080` с демо-компаниями |
-| `make web-dev` | фронт с горячей перезагрузкой на `http://localhost:5173` (сервер из `make run` должен работать) |
-| `make test` | `go vet` и тесты |
-| `make build` | фронт в `web/dist` и бинарник `bin/aikz` |
-
-Админ для локального запуска: `admin@example.com` / `adminadmin` (задаётся в `Makefile`).
-
-| Переменная | Что это |
-|---|---|
-| `AIKZ_DATABASE_URL` | Postgres, обязательна. Миграции применяются при старте |
-| `AIKZ_ADDR` | адрес сервера, по умолчанию `:8080` |
-| `AIKZ_BASE_URL` | внешний адрес: ссылки в письмах, canonical, `/sitemap.xml`, `/llms.txt` и `/robots.txt`; при `https://` cookie ставится с флагом Secure |
-| `AIKZ_WEB_DIR` | собранный фронт, по умолчанию `web/dist` |
-| `AIKZ_ADMIN_EMAIL`, `AIKZ_ADMIN_PASSWORD` | администратор: создаётся или обновляется при старте |
-| `AIKZ_SMTP_ADDR`, `AIKZ_SMTP_USER`, `AIKZ_SMTP_PASSWORD`, `AIKZ_SMTP_FROM` | почта для писем о заявках, подтверждения почты, сброса пароля и модерации. Без них письма только пишутся в лог |
-| `ANTHROPIC_API_KEY` | ключ Claude API для автоперевода карточек. Без него и без federation карточки показываются только в оригинале |
-| `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE` | вход в Claude API без ключа, по токену пода (workload identity federation) |
-| `AIKZ_MODEL` | модель для перевода, по умолчанию `claude-haiku-5-5` |
-| `AIKZ_TRUST_PROXY` | `1` — брать адрес клиента из `CF-Connecting-IP` / `X-Forwarded-For` (за Cloudflare Tunnel) |
-| `AIKZ_DEMO` | `1` — завести вымышленные демо-компании, если каталог пуст |
-
-## Карточки из Claude Code (MCP)
-
-`cmd/aikz-mcp` — MCP-сервер, через который Claude Code заводит карточки: например, читает сайт компании и заполняет карточку по нему. Он ходит в API сайта от имени администратора, поэтому проверки полей те же, что в форме.
-
-| Инструмент | Что делает |
-|---|---|
-| `categories` | услуги (slug) и города |
-| `find_companies` | поиск карточек любого статуса по названию, slug, сайту или Instagram |
-| `get_company` | карточка целиком |
-| `create_company` | новая карточка без представителя: сразу в каталоге, без модерации и писем, с меткой «Не подтверждена компанией». Отказывает, если уже есть карточка с тем же названием, сайтом или Instagram (`allowDuplicate: true` — создать всё равно) |
-| `update_company` | меняет только переданные поля; `clear` — очистить город, сайт, почту, телефон, Telegram или Instagram |
-
-Сервер подключён в `.mcp.json`: при первом запуске Claude Code в репозитории спросит, включать ли его. По умолчанию он работает с локальным сервером из `make run`. Для прода перед запуском `claude` задайте `AIKZ_URL`, `AIKZ_ADMIN_EMAIL` и `AIKZ_ADMIN_PASSWORD`.
-
-## Устройство
-
-```
-cmd/aikz            запуск: конфиг из окружения, миграции, HTTP
-cmd/aikz-mcp        MCP-сервер для Claude Code: поиск, создание и правка карточек
-internal/db         подключение и миграции (migrations/NNNN_*.sql)
-internal/store      все SQL-запросы
-internal/i18n       языки: переводы, адреса, даты
-internal/translate  автоперевод карточек через Claude
-internal/server     JSON API (/api/...) и раздача фронта
-internal/auth       хеши паролей (pbkdf2), токены сессий
-internal/mail       письма о заявках через SMTP
-internal/seed       демо-компании
-web/                фронт: React + Vite + TypeScript
+```mermaid
+flowchart LR
+    Browser -->|HTTPS| CF[Cloudflare Tunnel]
+    CF --> App[aikz: Go server]
+    App -->|SQL| PG[(PostgreSQL)]
+    App -->|SMTP| Mail[Resend]
+    App -->|translation| Claude[Claude API]
+    CC[Claude Code] -->|MCP, stdio| MCP[aikz-mcp] -->|JSON API| App
 ```
 
-- Фронт — SPA, но публичные страницы (`/`, `/services/<slug>`, `/cities/<slug>`, `/companies/<slug>`) сервер отдаёт уже с содержимым, заголовком, canonical и разметкой schema.org: многие поисковые и ИИ-роботы не выполняют JavaScript. Шаблоны — `internal/server/pages.html` и `pages.go`, тексты и классы в них повторяют компоненты из `web/src`: меняя одно, поменяйте другое. Данные первых запросов вложены в страницу (`<script id="boot">`), React берёт их оттуда.
-- Неизвестный адрес отвечает 404. Страница услуги без компаний открывается, но закрыта от индексации (`noindex`) и не попадает в карту сайта. Вступления услуг лежат в `categories.intro`, частые вопросы — в `internal/server/faq.go`.
-- Заход сразу на страницу услуги или города считается в статистике и просмотром, и поиском по этому фильтру.
-- `/sitemap.xml` и `/llms.txt` собираются из базы на каждый запрос. Адреса строятся от `AIKZ_BASE_URL`.
-- `/robots.txt` указывает на карту сайта и закрывает от роботов админку и кабинет. Весь `/api/` закрывать нельзя: без данных робот увидит пустые страницы.
-- Карточку переводят на остальные языки сайта, когда она опубликована: раз в 30 секунд сервер ищет карточки без перевода с нынешнего текста. Правка попадает в перевод только после одобрения, до готовности нового перевода виден оригинал. После сбоя попытки повторяются всё реже, до раза в сутки. Перевод приходит в API отдельным полем `translation`, чтобы форма правки всегда работала с оригиналом.
-- Сессия — случайный токен в cookie (HttpOnly, SameSite=Lax), в базе хранится его sha256.
-- Запросы, меняющие данные, принимаются только с `Content-Type: application/json` — защита от CSRF.
-- Частота регистраций, входов, заявок и отзывов ограничена по адресу клиента, счётчики в памяти процесса: при нескольких репликах лимит считается на каждую отдельно.
+One Go binary serves the JSON API under `/api/`, the built frontend and the server-rendered public pages. Migrations run on startup.
 
+```
+cmd/aikz            entry point: config from environment, migrations, HTTP server
+cmd/aikz-mcp        MCP server for Claude Code
+internal/server     HTTP handlers, access control, page rendering, analytics
+internal/store      all SQL queries
+internal/db         connection pool and migrations (migrations/NNNN_*.sql)
+internal/auth       password hashing and session tokens
+internal/translate  background translation worker on the Claude API
+internal/i18n       translations, localized URLs, dates
+internal/mail       SMTP client
+internal/seed       demo data for local runs
+web/                React frontend
+```
 
-## Чего пока нет
+## Design decisions
 
-- Логотипов и файлов: вместо логотипа — буква на цветном фоне.
-- Перевода отзывов: они показываются на том языке, на котором написаны.
-- Уведомлений в Telegram.
+| Decision | Why |
+|---|---|
+| Standard library router and plain SQL with pgx, no ORM | The domain is small; explicit queries are easier to review, tune and test against a real database. |
+| Server-rendered public pages next to the SPA | Many search engines and AI crawlers don't run JavaScript. A full SSR framework would mean a second runtime; Go templates cover the few public page types. |
+| Opaque session tokens in an `HttpOnly`, `SameSite=Lax` cookie, only a SHA-256 hash stored | Sessions can be revoked (all of them are closed after a password reset), and a database leak doesn't leak live sessions. |
+| CSRF protection by requiring `Content-Type: application/json` | A cross-site HTML form can't send that content type, so no token plumbing is needed in the frontend. |
+| PBKDF2-SHA256, 600 000 iterations, from the standard library | OWASP recommendation without a third-party dependency; constant-time comparison, and the hash is checked even for unknown emails so response time doesn't reveal accounts. |
+| Store first, notify later | Requests, moderation decisions and claims are committed before email is sent in the background. |
+| Claude API through workload identity federation in production | No long-lived API key in the cluster: the pod exchanges its Kubernetes service account token for short-lived credentials. |
+| Analytics in an `events` table instead of a third-party service | No cookie banner, no external scripts, and the data can be joined with companies and requests to build per-company funnels. |
 
-## Лицензия
+## Security
 
-Все права защищены: код открыт только для просмотра, см. [LICENSE](LICENSE).
+- Access control is declared per route (`anyone`, `signedIn`, `verified`, `adminOnly`) and ownership is checked in every handler that changes a company or review.
+- All SQL is parameterized; search input is escaped for `ILIKE`.
+- Password reset and email verification tokens are single-use, short-lived, stored as hashes and passed after `#` so they never reach server or proxy logs.
+- Rate limits on registration, login, password reset, requests and reviews, plus a honeypot field against form bots.
+- Email headers are sanitized against injection; links to company websites are restricted to `http` and `https`.
+- `nosniff`, `X-Frame-Options: DENY` and a strict referrer policy on every response; the container runs as non-root on a distroless image.
+
+## Running locally
+
+Requires Go 1.27, Node.js and Docker.
+
+| Command | What it does |
+|---|---|
+| `make run` | Postgres in Docker on port 5434, builds the frontend, starts the server at `http://localhost:8080` with demo companies |
+| `make web-dev` | Vite dev server with hot reload at `http://localhost:5173` (needs `make run`) |
+| `make test` | `go vet` and the test suite against a real Postgres |
+| `make build` | frontend into `web/dist` and the `bin/aikz` binary |
+
+Local admin: `admin@example.com` / `adminadmin`.
+
+## Configuration
+
+| Variable | Purpose |
+|---|---|
+| `AIKZ_DATABASE_URL` | PostgreSQL connection string, required |
+| `AIKZ_ADDR` | listen address, default `:8080` |
+| `AIKZ_BASE_URL` | public URL for email links, canonical URLs and the sitemap; `https://` also sets the `Secure` cookie flag |
+| `AIKZ_WEB_DIR` | built frontend, default `web/dist` |
+| `AIKZ_ADMIN_EMAIL`, `AIKZ_ADMIN_PASSWORD` | admin account, created or updated on startup |
+| `AIKZ_SMTP_ADDR`, `AIKZ_SMTP_USER`, `AIKZ_SMTP_PASSWORD`, `AIKZ_SMTP_FROM` | outgoing mail; without them emails are only logged |
+| `ANTHROPIC_API_KEY` | Claude API key for translation |
+| `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE` | keyless access to the Claude API through workload identity federation |
+| `AIKZ_MODEL` | translation model, default `claude-haiku-5-5` |
+| `AIKZ_TRUST_PROXY` | `1` to take the client address from `CF-Connecting-IP` / `X-Forwarded-For` behind Cloudflare |
+| `AIKZ_DEMO` | `1` to seed demo companies into an empty catalog |
+
+## Deployment
+
+Every push to `main` runs `gofmt`, `go vet` and the tests in GitHub Actions against a Postgres service container, then builds a multi-stage Docker image (Node build, Go build, distroless runtime) and pushes it to GitHub Container Registry. Flux in a self-hosted k3s cluster picks up the newest image tag and rolls it out. Traffic reaches the cluster through Cloudflare Tunnel, so no ports are open on the server.
+
+## License
+
+All rights reserved. The code is published for viewing only, see [LICENSE](LICENSE).
