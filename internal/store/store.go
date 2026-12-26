@@ -1,4 +1,4 @@
-// Package store — все запросы к Postgres.
+// Package store contains all Postgres queries.
 package store
 
 import (
@@ -29,10 +29,10 @@ const (
 
 	sessionTTL = 30 * 24 * time.Hour
 
-	// PasswordResetTTL — сколько действует ссылка из письма о сбросе пароля.
+	// PasswordResetTTL is how long a password reset link is valid.
 	PasswordResetTTL = time.Hour
 
-	// EmailVerificationTTL — сколько действует ссылка для подтверждения почты.
+	// EmailVerificationTTL is how long an email verification link is valid.
 	EmailVerificationTTL = 24 * time.Hour
 )
 
@@ -52,7 +52,7 @@ func notFound(err error) error {
 	return err
 }
 
-// ---------- пользователи и сессии ----------
+// ---------- users and sessions ----------
 
 type User struct {
 	ID            int64  `json:"id"`
@@ -60,13 +60,13 @@ type User struct {
 	Name          string `json:"name"`
 	Role          string `json:"role"`
 	EmailVerified bool   `json:"emailVerified"`
-	Lang          string `json:"-"` // язык писем
+	Lang          string `json:"-"` // email language
 	PasswordHash  string `json:"-"`
 }
 
 func (u *User) Admin() bool { return u != nil && u.Role == "admin" }
 
-// userCols — поля пользователя в порядке scanUser; u — псевдоним таблицы users.
+// userCols lists user columns in scanUser order; u is the alias of the users table.
 const userCols = `u.id, u.email, u.name, u.role, u.email_verified_at IS NOT NULL, u.lang`
 
 func scanUser(row pgx.Row, extra ...any) (*User, error) {
@@ -85,14 +85,14 @@ func (s *Store) CreateUser(ctx context.Context, email, name, hash, lang string) 
 	return u, err
 }
 
-// SetUserLang запоминает язык, на котором слать письма.
+// SetUserLang remembers the language to send emails in.
 func (s *Store) SetUserLang(ctx context.Context, id int64, lang string) error {
 	_, err := s.db.Exec(ctx, `UPDATE users SET lang = $2 WHERE id = $1 AND lang <> $2`, id, lang)
 	return err
 }
 
-// EnsureAdmin заводит администратора из окружения или обновляет ему пароль и роль.
-// Почту администратора, заданную в окружении, считаем подтверждённой.
+// EnsureAdmin creates the administrator from the environment or updates their password and role.
+// The administrator email set in the environment counts as verified.
 func (s *Store) EnsureAdmin(ctx context.Context, email, hash string) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO users (email, name, password_hash, role, email_verified_at)
 		VALUES ($1, 'Администратор', $2, 'admin', now())
@@ -101,8 +101,8 @@ func (s *Store) EnsureAdmin(ctx context.Context, email, hash string) error {
 	return err
 }
 
-// UserByEmail возвращает пользователя вместе с хешем пароля. Для неизвестной
-// почты — ErrNotFound и пустой, но не nil пользователь: вход проверяет хеш и тогда.
+// UserByEmail returns a user with the password hash. For an unknown email
+// it returns ErrNotFound and an empty but non-nil user: sign-in checks the hash even then.
 func (s *Store) UserByEmail(ctx context.Context, email string) (*User, error) {
 	var hash string
 	u, err := scanUser(s.db.QueryRow(ctx, `SELECT `+userCols+`, u.password_hash FROM users u WHERE u.email = $1`, email), &hash)
@@ -114,7 +114,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	return scanUser(s.db.QueryRow(ctx, `SELECT `+userCols+` FROM users u WHERE u.id = $1`, id))
 }
 
-// AdminEmails — адреса администраторов для уведомлений о модерации.
+// AdminEmails lists administrator addresses for moderation notifications.
 func (s *Store) AdminEmails(ctx context.Context) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT email FROM users WHERE role = 'admin' ORDER BY id`)
 	if err != nil {
@@ -141,7 +141,7 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
-// PurgeSessions удаляет истёкшие сессии и одноразовые ссылки из писем.
+// PurgeSessions deletes expired sessions and one-time email links.
 func (s *Store) PurgeSessions(ctx context.Context) error {
 	for _, table := range []string{"sessions", "password_resets", "email_verifications"} {
 		if _, err := s.db.Exec(ctx, `DELETE FROM `+table+` WHERE expires_at <= now()`); err != nil {
@@ -151,8 +151,8 @@ func (s *Store) PurgeSessions(ctx context.Context) error {
 	return nil
 }
 
-// newOneTimeToken выдаёт токен для ссылки из письма и удаляет прежние токены
-// пользователя в той же таблице: действует только последняя ссылка.
+// newOneTimeToken issues a token for an email link and deletes the user's previous tokens
+// in the same table: only the latest link is valid.
 func (s *Store) newOneTimeToken(ctx context.Context, table string, userID int64, ttl time.Duration) (string, error) {
 	token := auth.NewToken()
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -166,13 +166,13 @@ func (s *Store) newOneTimeToken(ctx context.Context, table string, userID int64,
 	return token, err
 }
 
-// CreateEmailVerification выдаёт токен для ссылки подтверждения почты.
+// CreateEmailVerification issues a token for an email verification link.
 func (s *Store) CreateEmailVerification(ctx context.Context, userID int64) (string, error) {
 	return s.newOneTimeToken(ctx, "email_verifications", userID, EmailVerificationTTL)
 }
 
-// VerifyEmail гасит токен и отмечает почту подтверждённой.
-// Неизвестный, использованный или истёкший токен — ErrNotFound.
+// VerifyEmail consumes the token and marks the email as verified.
+// An unknown, used or expired token gives ErrNotFound.
 func (s *Store) VerifyEmail(ctx context.Context, token string) (*User, error) {
 	var u *User
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -192,23 +192,23 @@ func (s *Store) VerifyEmail(ctx context.Context, token string) (*User, error) {
 	return u, err
 }
 
-// CreatePasswordReset выдаёт токен для ссылки сброса пароля. Действует только
-// последняя ссылка: прежние токены пользователя удаляются.
+// CreatePasswordReset issues a token for a password reset link. Only the latest
+// link is valid: the user's previous tokens are deleted.
 func (s *Store) CreatePasswordReset(ctx context.Context, userID int64) (string, error) {
 	return s.newOneTimeToken(ctx, "password_resets", userID, PasswordResetTTL)
 }
 
-// ResetPassword гасит токен и ставит новый пароль. Все сессии пользователя
-// закрываются: если пароль сбрасывают из-за взлома, чужой вход не переживёт сброс.
-// Ссылка пришла на почту, поэтому почта заодно считается подтверждённой.
-// Неизвестный, использованный или истёкший токен — ErrNotFound.
+// ResetPassword consumes the token and sets a new password. All of the user's sessions
+// are closed: if the reset follows a break-in, the intruder's session won't survive it.
+// The link came by email, so the email also counts as verified.
+// An unknown, used or expired token gives ErrNotFound.
 func (s *Store) ResetPassword(ctx context.Context, token, hash string) (*User, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	// DELETE … RETURNING гасит токен атомарно: две вкладки с одной ссылкой не сбросят пароль дважды.
+	// DELETE … RETURNING consumes the token atomically: two tabs with one link can't reset the password twice.
 	var userID int64
 	err = tx.QueryRow(ctx, `DELETE FROM password_resets WHERE token_hash = $1 AND expires_at > now() RETURNING user_id`,
 		auth.TokenHash(token)).Scan(&userID)
@@ -229,15 +229,15 @@ func (s *Store) ResetPassword(ctx context.Context, token, hash string) (*User, e
 	return u, tx.Commit(ctx)
 }
 
-// ---------- категории ----------
+// ---------- categories ----------
 
 type Category struct {
 	Slug  string `json:"slug"`
 	Name  string `json:"name"`
-	Intro string `json:"intro"` // вступление на странице услуги
+	Intro string `json:"intro"` // intro on the service page
 }
 
-// translated — SQL-выражение: столбец на языке из параметра arg, а без перевода — русский.
+// translated is an SQL expression: the column in the language from parameter arg, or Russian if there is no translation.
 func translated(col, arg string) string {
 	return fmt.Sprintf(`COALESCE(NULLIF(CASE %[2]s WHEN 'kk' THEN %[1]s_kk WHEN 'en' THEN %[1]s_en
 		WHEN 'th' THEN %[1]s_th WHEN 'zh' THEN %[1]s_zh END, ''), %[1]s)`, col, arg)
@@ -252,7 +252,7 @@ func (s *Store) Categories(ctx context.Context, lang string) ([]Category, error)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
 }
 
-// ---------- компании ----------
+// ---------- companies ----------
 
 type Company struct {
 	ID          int64  `json:"id"`
@@ -260,10 +260,10 @@ type Company struct {
 	Name        string `json:"name"`
 	Tagline     string `json:"tagline"`
 	Description string `json:"description"`
-	// TextLang — язык Tagline и Description; пусто, если ещё не определён.
+	// TextLang is the language of Tagline and Description; empty if not detected yet.
 	TextLang string `json:"textLang,omitempty"`
-	// Translation — автоперевод на язык из CompanyFilter.Lang. Отдельно от оригинала,
-	// чтобы перевод не попал в форму правки и не сохранился вместо него.
+	// Translation is the machine translation into CompanyFilter.Lang. It is separate from the original
+	// so that it can't get into the edit form and be saved over the original.
 	Translation *Text  `json:"translation,omitempty"`
 	City        string `json:"city"`
 	Website     string `json:"website"`
@@ -272,13 +272,13 @@ type Company struct {
 	Telegram    string `json:"telegram"`
 	Instagram   string `json:"instagram"`
 	Status      string `json:"status"`
-	// ModerationNote — причина отказа от модератора. Видна только тем, кому видна
-	// неопубликованная карточка: при публикации стирается.
+	// ModerationNote is the moderator's rejection reason. Only those who can see
+	// the unpublished profile see it: it is cleared on publication.
 	ModerationNote string `json:"moderationNote"`
 	OwnerID        *int64 `json:"-"`
-	// DraftStatus — есть ли правка на проверке; заполняется только для кабинета.
+	// DraftStatus tells whether an edit is under review; filled in only for the dashboard.
 	DraftStatus string    `json:"draftStatus,omitempty"`
-	Claimed     bool      `json:"claimed"` // у карточки есть представитель
+	Claimed     bool      `json:"claimed"` // the profile has a representative
 	Categories  []string  `json:"categories"`
 	Rating      float64   `json:"rating"`
 	Reviews     int       `json:"reviews"`
@@ -286,7 +286,7 @@ type Company struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
-// Shown — текст для читателя: перевод, а без него оригинал.
+// Shown is the text for the reader: the translation, or the original if there is none.
 func (c *Company) Shown() Text {
 	if c.Translation != nil {
 		return *c.Translation
@@ -294,7 +294,7 @@ func (c *Company) Shown() Text {
 	return Text{c.Tagline, c.Description}
 }
 
-// CompanyFilter — пустые поля не участвуют в отборе.
+// CompanyFilter: empty fields are not used for filtering.
 type CompanyFilter struct {
 	Status   string
 	Query    string
@@ -303,7 +303,7 @@ type CompanyFilter struct {
 	Slug     string
 	ID       int64
 	OwnerID  int64
-	Lang     string // на какой язык нужен перевод; на отбор не влияет
+	Lang     string // language to translate into; doesn't affect filtering
 }
 
 func (s *Store) Companies(ctx context.Context, f CompanyFilter) ([]Company, error) {
@@ -386,14 +386,14 @@ func (s *Store) Company(ctx context.Context, f CompanyFilter) (*Company, error) 
 	return &list[0], nil
 }
 
-// City — город и его адрес: /cities/<slug>.
+// City is a city and its path: /cities/<slug>.
 type City struct {
 	Slug  string `json:"slug"`
-	Name  string `json:"name"`  // как в карточках; по нему фильтруют
-	Label string `json:"label"` // на языке страницы
+	Name  string `json:"name"`  // as in profiles; used for filtering
+	Label string `json:"label"` // in the page language
 }
 
-// Cities — города опубликованных компаний, для фильтра и страниц городов.
+// Cities lists the cities of published companies, for the filter and city pages.
 func (s *Store) Cities(ctx context.Context, lang string) ([]City, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT city FROM companies WHERE status = 'published' AND city <> '' ORDER BY 1`)
 	if err != nil {
@@ -407,8 +407,8 @@ func (s *Store) Cities(ctx context.Context, lang string) ([]City, error) {
 	return out, err
 }
 
-// SaveCompany создаёт компанию (ID == 0) или обновляет её поля и категории.
-// Статус и владельца при обновлении не трогает. Slug подбирает при создании.
+// SaveCompany creates a company (ID == 0) or updates its fields and categories.
+// An update doesn't touch the status and owner. The slug is chosen on creation.
 func (s *Store) SaveCompany(ctx context.Context, c *Company) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return saveCompany(ctx, tx, c) })
 }
@@ -458,9 +458,9 @@ func saveCompany(ctx context.Context, tx pgx.Tx, c *Company) error {
 	return nil
 }
 
-// ---------- правки опубликованных карточек ----------
+// ---------- edits of published profiles ----------
 
-// CompanyFields — то, что представитель может поменять в карточке.
+// CompanyFields is what a representative can change in a profile.
 type CompanyFields struct {
 	Name        string   `json:"name"`
 	Tagline     string   `json:"tagline"`
@@ -485,7 +485,7 @@ func (f CompanyFields) applyTo(c *Company) {
 	c.Categories = slices.Clone(f.Categories)
 }
 
-// Equal сравнивает поля; порядок категорий не важен.
+// Equal compares the fields; the order of categories doesn't matter.
 func (f CompanyFields) Equal(o CompanyFields) bool {
 	a, b := slices.Clone(f.Categories), slices.Clone(o.Categories)
 	slices.Sort(a)
@@ -495,15 +495,15 @@ func (f CompanyFields) Equal(o CompanyFields) bool {
 		f.Instagram == o.Instagram
 }
 
-// Draft — правка карточки на проверке (pending) или отклонённая (rejected).
+// Draft is a profile edit under review (pending) or rejected.
 type Draft struct {
 	Fields CompanyFields `json:"fields"`
 	Status string        `json:"status"`
-	Note   string        `json:"note"` // причина последнего отказа
+	Note   string        `json:"note"` // reason for the last rejection
 	At     time.Time     `json:"at"`
 }
 
-// Draft — правка карточки; ErrNotFound, если правки нет.
+// Draft returns a profile edit; ErrNotFound if there is none.
 func (s *Store) Draft(ctx context.Context, companyID int64) (*Draft, error) {
 	d := &Draft{}
 	err := s.db.QueryRow(ctx, `SELECT draft, draft_status, draft_note, draft_at FROM companies WHERE id = $1 AND draft IS NOT NULL`,
@@ -511,7 +511,7 @@ func (s *Store) Draft(ctx context.Context, companyID int64) (*Draft, error) {
 	return d, notFound(err)
 }
 
-// SubmitDraft кладёт правку на проверку. Прежнюю причину отказа оставляет для модератора.
+// SubmitDraft queues an edit for review. The previous rejection reason is kept for the moderator.
 func (s *Store) SubmitDraft(ctx context.Context, companyID int64, f CompanyFields) error {
 	tag, err := s.db.Exec(ctx, `UPDATE companies SET draft = $2, draft_status = 'pending', draft_at = now() WHERE id = $1`,
 		companyID, f)
@@ -527,11 +527,11 @@ func (s *Store) DiscardDraft(ctx context.Context, companyID int64) error {
 	return err
 }
 
-// ErrStale — правку успели изменить, пока модератор её смотрел.
+// ErrStale means the edit was changed while the moderator was looking at it.
 var ErrStale = errors.New("правка изменилась")
 
-// ResolveDraft одобряет или отклоняет правку, поданную в момент at. Одобрение
-// переносит её в карточку; отказ оставляет правку представителю вместе с причиной.
+// ResolveDraft approves or rejects the edit submitted at the time at. Approval
+// copies it to the profile; rejection leaves the edit to the representative with the reason.
 func (s *Store) ResolveDraft(ctx context.Context, companyID int64, at time.Time, approve bool, note string) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var f CompanyFields
@@ -559,7 +559,7 @@ func (s *Store) ResolveDraft(ctx context.Context, companyID int64, at time.Time,
 	})
 }
 
-// DraftReview — правка в очереди модерации рядом с текущей версией карточки.
+// DraftReview is an edit in the moderation queue next to the current version of the profile.
 type DraftReview struct {
 	Company Company `json:"company"`
 	Draft   Draft   `json:"draft"`
@@ -581,7 +581,7 @@ func (s *Store) PendingDrafts(ctx context.Context) ([]DraftReview, error) {
 			return nil, err
 		}
 		d, err := s.Draft(ctx, id)
-		if errors.Is(err, ErrNotFound) { // правку успели убрать
+		if errors.Is(err, ErrNotFound) { // the edit has been withdrawn
 			continue
 		}
 		if err != nil {
@@ -592,9 +592,9 @@ func (s *Store) PendingDrafts(ctx context.Context) ([]DraftReview, error) {
 	return out, nil
 }
 
-// SetCompanyStatus меняет статус карточки. Публикация стирает причину отказа,
-// отказ записывает note; возврат на модерацию оставляет прежнюю причину,
-// чтобы модератор видел, что просил поправить.
+// SetCompanyStatus changes the profile status. Publication clears the rejection reason,
+// rejection stores note; a return to moderation keeps the previous reason
+// so the moderator can see what they asked to fix.
 func (s *Store) SetCompanyStatus(ctx context.Context, id int64, status, note string) error {
 	tag, err := s.db.Exec(ctx, `UPDATE companies SET status = $2, updated_at = now(),
 		moderation_note = CASE $2 WHEN 'published' THEN '' WHEN 'rejected' THEN $3 ELSE moderation_note END
@@ -610,7 +610,7 @@ func (s *Store) DeleteCompany(ctx context.Context, id int64) error {
 	return err
 }
 
-// ---------- заявки ----------
+// ---------- requests ----------
 
 type Request struct {
 	ID          int64     `json:"id"`
@@ -629,7 +629,7 @@ func (s *Store) CreateRequest(ctx context.Context, companyID int64, userID *int6
 	return err
 }
 
-// Requests отбирает заявки: where — условие по r (заявка) и c (компания).
+// Requests selects requests: where is a condition on r (request) and c (company).
 func (s *Store) requests(ctx context.Context, where string, args ...any) ([]Request, error) {
 	rows, err := s.db.Query(ctx, `SELECT r.id, r.company_id, c.name, c.slug, r.name, r.contact, r.message, r.created_at
 		FROM requests r JOIN companies c ON c.id = r.company_id WHERE `+where+` ORDER BY r.created_at DESC LIMIT 200`, args...)
@@ -643,12 +643,12 @@ func (s *Store) requests(ctx context.Context, where string, args ...any) ([]Requ
 	return out, err
 }
 
-// RequestsToOwner — входящие заявки компаний представителя.
+// RequestsToOwner lists incoming requests to the representative's companies.
 func (s *Store) RequestsToOwner(ctx context.Context, ownerID int64) ([]Request, error) {
 	return s.requests(ctx, `c.owner_id = $1`, ownerID)
 }
 
-// RequestsByUser — заявки, которые пользователь отправил сам.
+// RequestsByUser lists requests the user has sent.
 func (s *Store) RequestsByUser(ctx context.Context, userID int64) ([]Request, error) {
 	return s.requests(ctx, `r.user_id = $1`, userID)
 }
@@ -657,8 +657,8 @@ func (s *Store) AllRequests(ctx context.Context) ([]Request, error) {
 	return s.requests(ctx, `true`)
 }
 
-// Outreach — компания без представителя и без почты, которой оставили заявки.
-// Узнать о них она может, только если администратор напишет ей сам, например в Direct.
+// Outreach is a company without a representative and an email that has received requests.
+// It learns about them only if the administrator messages it, e.g. in a direct message.
 type Outreach struct {
 	CompanyID   int64     `json:"companyId"`
 	CompanySlug string    `json:"companySlug"`
@@ -668,13 +668,13 @@ type Outreach struct {
 	Phone       string    `json:"phone"`
 	Website     string    `json:"website"`
 	InviteToken string    `json:"inviteToken"`
-	Total       int       `json:"total"` // все заявки компании
-	Fresh       int       `json:"fresh"` // о которых компании ещё не сообщили
-	Since       time.Time `json:"since"` // самая ранняя из несообщённых
+	Total       int       `json:"total"` // all requests to the company
+	Fresh       int       `json:"fresh"` // those the company hasn't been told about yet
+	Since       time.Time `json:"since"` // the earliest of those
 }
 
-// OutreachQueue — компании, которым пора написать о заявках, от давних к свежим.
-// Карточкам без кода приглашения выдаёт код: его отправляют в сообщении.
+// OutreachQueue lists companies to message about their requests, oldest first.
+// Profiles without an invite code get one: it is sent in the message.
 func (s *Store) OutreachQueue(ctx context.Context) ([]Outreach, error) {
 	rows, err := s.db.Query(ctx, `SELECT c.id, c.slug, c.name, c.instagram, c.telegram, c.phone, c.website, c.invite_token,
 			count(*), count(*) FILTER (WHERE r.relayed_at IS NULL), min(r.created_at) FILTER (WHERE r.relayed_at IS NULL)
@@ -694,7 +694,7 @@ func (s *Store) OutreachQueue(ctx context.Context) ([]Outreach, error) {
 		if out[i].InviteToken != "" {
 			continue
 		}
-		// NULLIF: если код успели выдать параллельно, остаётся прежний.
+		// NULLIF: if a code was issued concurrently, the existing one is kept.
 		err := s.db.QueryRow(ctx, `UPDATE companies SET invite_token = COALESCE(NULLIF(invite_token, ''), $2)
 			WHERE id = $1 RETURNING invite_token`, out[i].CompanyID, auth.NewToken()).Scan(&out[i].InviteToken)
 		if err != nil {
@@ -707,13 +707,13 @@ func (s *Store) OutreachQueue(ctx context.Context) ([]Outreach, error) {
 	return out, nil
 }
 
-// MarkRelayed отмечает, что компании сообщили обо всех её заявках на этот момент.
+// MarkRelayed records that the company has been told about all its requests so far.
 func (s *Store) MarkRelayed(ctx context.Context, companyID int64) error {
 	_, err := s.db.Exec(ctx, `UPDATE requests SET relayed_at = now() WHERE company_id = $1 AND relayed_at IS NULL`, companyID)
 	return err
 }
 
-// ---------- отзывы ----------
+// ---------- reviews ----------
 
 type Review struct {
 	ID          int64      `json:"id"`
@@ -732,8 +732,8 @@ type Review struct {
 	Mine        bool       `json:"mine"`
 }
 
-// UpsertReview сохраняет отзыв пользователя; повторный отзыв заменяет прежний.
-// verified ставится, если пользователь оставлял компании заявку.
+// UpsertReview saves a user's review; a repeated review replaces the previous one.
+// verified is set if the user has sent the company a request.
 func (s *Store) UpsertReview(ctx context.Context, companyID, userID int64, rating int, body string) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO reviews (company_id, user_id, rating, body, verified)
 		VALUES ($1, $2, $3, $4, EXISTS (SELECT 1 FROM requests q WHERE q.company_id = $1 AND q.user_id = $2))
@@ -764,7 +764,7 @@ func (s *Store) reviews(ctx context.Context, where string, args ...any) ([]Revie
 	return out, rows.Err()
 }
 
-// CompanyReviews — видимые отзывы компании.
+// CompanyReviews lists the visible reviews of a company.
 func (s *Store) CompanyReviews(ctx context.Context, companyID int64) ([]Review, error) {
 	return s.reviews(ctx, `r.company_id = $1 AND NOT r.hidden`, companyID)
 }
@@ -795,7 +795,7 @@ func (s *Store) SetReviewHidden(ctx context.Context, id int64, hidden bool) erro
 	return err
 }
 
-// ---------- заявки на карточку ----------
+// ---------- profile claims ----------
 
 type Claim struct {
 	ID          int64     `json:"id"`
@@ -829,8 +829,8 @@ func (s *Store) PendingClaims(ctx context.Context) ([]Claim, error) {
 	return out, err
 }
 
-// ResolveClaim одобряет или отклоняет заявку. Одобрение делает автора
-// представителем компании и отклоняет остальные заявки на неё.
+// ResolveClaim approves or rejects a claim. Approval makes its author
+// the company representative and rejects the other claims on it.
 func (s *Store) ResolveClaim(ctx context.Context, id int64, approve bool) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var companyID, userID int64
@@ -852,11 +852,11 @@ func (s *Store) ResolveClaim(ctx context.Context, id int64, approve bool) error 
 	})
 }
 
-// ErrBadInvite — код приглашения не подошёл: неверный, уже использован или у карточки есть представитель.
+// ErrBadInvite means the invite code didn't work: it is wrong, already used, or the profile has a representative.
 var ErrBadInvite = errors.New("код приглашения не подошёл")
 
-// ClaimByInvite делает пользователя представителем карточки по коду из приглашения.
-// Код одноразовый; остальные заявки на карточку отклоняются.
+// ClaimByInvite makes the user the profile's representative by an invite code.
+// The code is single-use; other claims on the profile are rejected.
 func (s *Store) ClaimByInvite(ctx context.Context, companyID, userID int64, token, comment string) error {
 	if token == "" {
 		return ErrBadInvite

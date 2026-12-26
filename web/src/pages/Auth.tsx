@@ -4,7 +4,7 @@ import { api, type User, useAct, useMe } from "../api";
 import { rich, t } from "../i18n";
 import { Field } from "../ui";
 
-/** Куда вернуть после входа. Только свои адреса: чужой сайт в next не пройдёт. */
+/** Where to return after sign-in. Own paths only: another site in next is not accepted. */
 function useNext() {
   const next = useSearchParams()[0].get("next") ?? "/";
   return next.startsWith("/") && !next.startsWith("//") ? next : "/";
@@ -81,7 +81,7 @@ export function Auth() {
   );
 }
 
-/** Запрос письма со ссылкой для сброса пароля. */
+/** Request an email with a password reset link. */
 export function Forgot() {
   const act = useAct();
   const [email, setEmail] = useState("");
@@ -124,7 +124,7 @@ export function Forgot() {
   );
 }
 
-/** Токен из адреса вида /путь#токен: читаем один раз и убираем, чтобы он не остался в истории. */
+/** Token from a URL like /path#token: read once and removed so it doesn't stay in the history. */
 function useHashToken() {
   const [token] = useState(() => window.location.hash.slice(1));
   useEffect(() => {
@@ -133,7 +133,7 @@ function useHashToken() {
   return token;
 }
 
-/** Напоминание подтвердить почту с кнопкой повторной отправки письма. */
+/** A reminder to verify the email, with a resend button. */
 export function VerifyNotice({ me }: { me: User }) {
   const act = useAct();
   const [sent, setSent] = useState(false);
@@ -159,13 +159,13 @@ export function VerifyNotice({ me }: { me: User }) {
   );
 }
 
-/** Подтверждение почты по ссылке из письма: /verify#токен. */
+/** Email verification by the link from the message: /verify#token. */
 export function Verify() {
   const { data: me } = useMe();
   const act = useAct();
   const token = useHashToken();
   const [done, setDone] = useState(false);
-  // Ссылка одноразовая: второй запрос (StrictMode вызывает эффект дважды) вернул бы ошибку.
+  // The link is single-use: a second request (StrictMode runs effects twice) would return an error.
   const sent = useRef(false);
   useEffect(() => {
     if (!token || sent.current) return;
@@ -199,7 +199,7 @@ export function Verify() {
   );
 }
 
-/** Новый пароль по ссылке из письма: /reset#токен. */
+/** New password by the link from the email: /reset#token. */
 export function Reset() {
   const navigate = useNavigate();
   const act = useAct();

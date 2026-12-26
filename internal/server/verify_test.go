@@ -27,7 +27,7 @@ func TestEmailVerification(t *testing.T) {
 	}
 	session := sessionCookie(w)
 
-	// Без подтверждения нельзя подать компанию, но можно запросить письмо ещё раз.
+	// Without verification you can't submit a company, but you can request the email again.
 	if w := call(s, "POST", "/api/companies", fmt.Sprintf(companyBody, 1), session); w.Code != 403 {
 		t.Fatalf("компания без подтверждения: %d %s", w.Code, w.Body)
 	}
@@ -51,7 +51,7 @@ func TestEmailVerification(t *testing.T) {
 		t.Fatalf("старая ссылка: %d %s", w.Code, w.Body)
 	}
 
-	// Ссылку открыли на другом устройстве: подтверждение заодно входит в аккаунт.
+	// The link was opened on another device: verification also signs the user in.
 	w = call(s, "POST", "/api/auth/verify", `{"token":"`+token+`"}`, nil)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"emailVerified":true`) || sessionCookie(w) == nil {
 		t.Fatalf("подтверждение: %d %s", w.Code, w.Body)
@@ -59,7 +59,7 @@ func TestEmailVerification(t *testing.T) {
 	if w := call(s, "POST", "/api/auth/verify", `{"token":"`+token+`"}`, nil); w.Code != 400 {
 		t.Fatalf("повторное подтверждение: %d %s", w.Code, w.Body)
 	}
-	// Прежняя сессия тоже видит подтверждение.
+	// The earlier session sees the verification too.
 	if w := call(s, "GET", "/api/me", "", session); !strings.Contains(w.Body.String(), `"emailVerified":true`) {
 		t.Fatalf("me после подтверждения: %s", w.Body)
 	}
@@ -109,7 +109,7 @@ func TestCompanyModeration(t *testing.T) {
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &c) != nil || c.Status != store.StatusPending {
 		t.Fatalf("подача: %d %s", w.Code, w.Body)
 	}
-	// На модерации карточку видит представитель, но не каталог.
+	// During moderation the representative sees the profile, the catalog doesn't.
 	if w := call(s, "GET", "/api/companies/"+c.Slug, "", nil); w.Code != 404 {
 		t.Fatalf("чужой видит карточку на модерации: %d", w.Code)
 	}
@@ -132,7 +132,7 @@ func TestCompanyModeration(t *testing.T) {
 		t.Fatalf("после отказа: %+v", got)
 	}
 
-	// Правка возвращает карточку на модерацию, причина остаётся для модератора.
+	// An edit sends the profile back to moderation, the reason stays for the moderator.
 	if w := call(s, "PUT", fmt.Sprintf("/api/companies/%d", c.ID), fmt.Sprintf(companyBody, n), owner); w.Code != 200 {
 		t.Fatalf("правка: %d %s", w.Code, w.Body)
 	}
@@ -151,7 +151,7 @@ func TestCompanyModeration(t *testing.T) {
 	}
 }
 
-// verifiedUser регистрирует пользователя с подтверждённой почтой и возвращает его сессию.
+// verifiedUser registers a user with a verified email and returns their session.
 func verifiedUser(t *testing.T, s *Server, st *store.Store, email string) *http.Cookie {
 	t.Helper()
 	ctx := context.Background()
@@ -211,7 +211,7 @@ func TestCompanyDraftModeration(t *testing.T) {
 			fmt.Sprintf(`{"approve":%t,"at":%s,"note":"%s"}`, approve, atJSON, note), admin).Code
 	}
 
-	// Правка уходит на проверку, в каталоге прежняя версия, чужим правка не видна.
+	// The edit goes to review, the catalog keeps the previous version, others can't see the edit.
 	edit("Новое имя")
 	if d := get(nil); d.Company.Name != c.Name || d.Draft != nil {
 		t.Fatalf("каталог после правки: %+v", d)
@@ -224,7 +224,7 @@ func TestCompanyDraftModeration(t *testing.T) {
 		t.Fatalf("представитель одобряет сам: %d", code)
 	}
 
-	// Модератор смотрел старую версию правки — решение не применяется.
+	// The moderator was looking at an old version of the edit, so the decision is not applied.
 	if code := resolve(true, d.Draft.At.Add(-time.Second), ""); code != 409 {
 		t.Fatalf("устаревшая правка: %d", code)
 	}
@@ -251,7 +251,7 @@ func TestCompanyDraftModeration(t *testing.T) {
 		t.Fatalf("правка осталась после одобрения: %+v", d.Draft)
 	}
 
-	// Правка без изменений ничего не подаёт.
+	// An edit without changes submits nothing.
 	edit("Ещё новее")
 	if d := get(owner); d.Draft != nil {
 		t.Fatalf("пустая правка: %+v", d.Draft)

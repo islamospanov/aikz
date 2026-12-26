@@ -23,7 +23,7 @@ export function Rating({ company }: { company: Company }) {
   );
 }
 
-/** Квадрат с первой буквой названия; цвет зависит от названия и не меняется. */
+/** A square with the first letter of the name; the color depends on the name and never changes. */
 export function Avatar({ name, large }: { name: string; large?: boolean }) {
   const clean = name.replace(/^Демо:\s*/, "");
   let hue = 0;
@@ -35,7 +35,7 @@ export function Avatar({ name, large }: { name: string; large?: boolean }) {
   );
 }
 
-/** links — метки ведут на страницы услуг; внутри карточки-ссылки так нельзя. */
+/** links: tags lead to service pages; not possible inside a card that is itself a link. */
 export function Tags({ slugs, categories, links }: { slugs: string[]; categories?: Category[]; links?: boolean }) {
   const name = (s: string) => categories?.find((c) => c.slug === s)?.name ?? s;
   return (
@@ -55,7 +55,7 @@ export function Tags({ slugs, categories, links }: { slugs: string[]; categories
   );
 }
 
-/** Карточку завёл администратор по открытым источникам, представителя у неё пока нет. */
+/** The profile was created by an administrator from public sources and has no representative yet. */
 export function UnverifiedBadge({ company }: { company: Company }) {
   if (company.claimed) return null;
   return (

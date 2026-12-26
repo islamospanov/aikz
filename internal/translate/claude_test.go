@@ -17,7 +17,7 @@ import (
 const answer = `{"lang":"kk","translations":{"ru":{"tagline":" Боты\n","description":"Один\n\nДва"},"kk":{"tagline":"","description":""},
 	"en":{"tagline":"Bots","description":"One"},"th":{"tagline":"บอต","description":"หนึ่ง"},"zh":{"tagline":"机器人","description":"一"}}}`
 
-// fakeAPI отвечает потоком, как Claude API, и запоминает запрос.
+// fakeAPI responds with a stream, like the Claude API, and remembers the request.
 func fakeAPI(t *testing.T, text, stop string, got *map[string]any) *Claude {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)

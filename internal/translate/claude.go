@@ -1,4 +1,4 @@
-// Package translate переводит карточки компаний на языки сайта через Claude API.
+// Package translate translates company profiles into the site languages with the Claude API.
 package translate
 
 import (
@@ -33,8 +33,8 @@ const system = `Ты переводишь карточки каталога ИИ
 - tagline — одна строка, не длиннее 160 символов.
 - В description сохрани деление на абзацы и списки. Разметку не добавляй.`
 
-// Result — перевод карточки. Lang — язык оригинала, пусто — не из языков сайта.
-// В Texts языка оригинала нет.
+// Result is a translated profile. Lang is the original language, empty if not one of the site languages.
+// Texts doesn't include the original language.
 type Result struct {
 	Lang  string
 	Texts map[string]store.Text
@@ -55,14 +55,14 @@ var schema = func() map[string]any {
 	}, []string{"lang", "translations"})
 }()
 
-// Claude — Translator на Claude API.
+// Claude is a Translator backed by the Claude API.
 type Claude struct {
 	api   anthropic.Client
 	model string
 }
 
-// NewClaude берёт доступ из окружения: ANTHROPIC_API_KEY или переменные federation.
-// Пустая model — DefaultModel.
+// NewClaude takes credentials from the environment: ANTHROPIC_API_KEY or the federation variables.
+// An empty model means DefaultModel.
 func NewClaude(model string, opts ...option.RequestOption) *Claude {
 	if model == "" {
 		model = DefaultModel
@@ -77,7 +77,7 @@ func (c *Claude) Translate(ctx context.Context, company string, text store.Text)
 	if err != nil {
 		return nil, err
 	}
-	// Потоком: пять языков длинного описания обычный запрос может не успеть отдать.
+	// Streaming: a regular request might time out on a long description in five languages.
 	stream := c.api.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
 		MaxTokens: 64000,
@@ -113,7 +113,7 @@ func (c *Claude) Translate(ctx context.Context, company string, text store.Text)
 	return parse(out.String())
 }
 
-// parse проверяет ответ: нужны все языки, кроме языка оригинала.
+// parse validates the response: every language except the original is required.
 func parse(body string) (*Result, error) {
 	var in struct {
 		Lang         string                `json:"lang"`

@@ -1,4 +1,4 @@
-# Postgres для разработки и тестов: make db
+# Postgres for development and tests: make db
 services:
   db:
     image: postgres:16

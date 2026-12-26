@@ -8,13 +8,13 @@ import (
 	"aikz/internal/store"
 )
 
-// Translator переводит текст карточки на остальные языки сайта.
+// Translator translates profile text into the other site languages.
 type Translator interface {
 	Translate(ctx context.Context, company string, text store.Text) (*Result, error)
 }
 
-// Worker переводит опубликованные карточки. Он сам находит в базе те, у которых нет
-// перевода с нынешнего текста: и новые, и поправленные, и пропущенные из-за сбоя.
+// Worker translates published profiles. It finds those in the database that have no
+// translation of their current text: new, edited, or missed because of a failure.
 type Worker struct {
 	store *store.Store
 	tr    Translator
@@ -22,7 +22,7 @@ type Worker struct {
 	fails map[int64]failure
 }
 
-// failure — неудачный перевод: повторяем всё реже, чтобы не платить за него без конца.
+// failure is a failed translation: retries get rarer so we don't keep paying for it forever.
 type failure struct {
 	source string
 	count  int
@@ -33,7 +33,7 @@ func NewWorker(st *store.Store, tr Translator) *Worker {
 	return &Worker{store: st, tr: tr, now: time.Now, fails: map[int64]failure{}}
 }
 
-// Run проверяет базу раз в interval, пока не закроют ctx.
+// Run checks the database every interval until ctx is done.
 func (w *Worker) Run(ctx context.Context, interval time.Duration) {
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
@@ -49,7 +49,7 @@ func (w *Worker) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// Pass переводит все карточки, которым пора. Ошибка на одной не мешает остальным.
+// Pass translates all profiles that are due. An error on one doesn't stop the others.
 func (w *Worker) Pass(ctx context.Context) error {
 	list, err := w.store.Untranslated(ctx)
 	if err != nil {
@@ -60,7 +60,7 @@ func (w *Worker) Pass(ctx context.Context) error {
 			return ctx.Err()
 		}
 		f := w.fails[c.ID]
-		if f.source != c.Source { // текст поправили — счёт заново
+		if f.source != c.Source { // the text was edited, start counting again
 			f = failure{source: c.Source}
 		}
 		if w.now().Before(f.next) {
@@ -75,7 +75,7 @@ func (w *Worker) Pass(ctx context.Context) error {
 				return ctx.Err()
 			}
 			f.count++
-			f.next = w.now().Add(min(time.Minute<<min(2*(f.count-1), 12), 24*time.Hour)) // 1, 4, 16 минут… сутки
+			f.next = w.now().Add(min(time.Minute<<min(2*(f.count-1), 12), 24*time.Hour)) // 1, 4, 16 minutes… a day
 			w.fails[c.ID] = f
 			slog.Error("карточка не переведена", "company", c.ID, "retry", f.next.Format(time.RFC3339), "err", err)
 			continue

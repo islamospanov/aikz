@@ -13,7 +13,7 @@ import (
 	"aikz/internal/translate"
 )
 
-// fakeTranslator переводит только карточку name, чужие из общей базы не трогает.
+// fakeTranslator translates only the profile called name and leaves others in the shared database alone.
 type fakeTranslator struct {
 	name  string
 	calls int
@@ -69,12 +69,12 @@ func TestAutoTranslation(t *testing.T) {
 		return got
 	}
 
-	pass(0) // до модерации не переводим
+	pass(0) // not translated before moderation
 	if err := st.SetCompanyStatus(ctx, c.ID, store.StatusPublished, ""); err != nil {
 		t.Fatal(err)
 	}
 	pass(1)
-	pass(1) // второй раз не нужно
+	pass(1) // no need to do it twice
 
 	if got := get("en"); got.Translation == nil || got.Translation.Tagline != "en:"+c.Tagline || got.Tagline != c.Tagline || got.TextLang != "ru" {
 		t.Errorf("английский: %+v", got)
@@ -96,7 +96,7 @@ func TestAutoTranslation(t *testing.T) {
 		t.Errorf("поиск по переводу: %d, %v", len(list), err)
 	}
 
-	// Текст поправили: старый перевод сразу скрыт, новый делается заново.
+	// The text was edited: the old translation is hidden at once, a new one is made.
 	c.Description = "Новый текст"
 	if err := st.SaveCompany(ctx, c); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestAutoTranslation(t *testing.T) {
 	if got := get("en"); got.Translation != nil || got.TextLang != "" {
 		t.Error("виден устаревший перевод")
 	}
-	// Текст поправили ещё раз, пока шёл перевод: результат выбрасываем.
+	// The text was edited again during translation: the result is discarded.
 	tr.hook = func() {
 		tr.hook = nil
 		c.Description = "Самый новый текст"
@@ -116,7 +116,7 @@ func TestAutoTranslation(t *testing.T) {
 	if get("en").Translation != nil {
 		t.Error("сохранён перевод с прежнего текста")
 	}
-	// После ошибки сразу не повторяем, но новый текст переводим.
+	// After an error there is no immediate retry, but new text is translated.
 	tr.err = errors.New("сбой")
 	pass(3)
 	pass(3)
@@ -129,7 +129,7 @@ func TestAutoTranslation(t *testing.T) {
 	if got := get("kk"); got.Translation == nil || got.Translation.Description != "kk:Текст после сбоя" {
 		t.Errorf("казахский: %+v", got.Translation)
 	}
-	// Правка города перевод не сбрасывает.
+	// Editing the city doesn't reset the translation.
 	c.City = "Алматы"
 	if err := st.SaveCompany(ctx, c); err != nil {
 		t.Fatal(err)

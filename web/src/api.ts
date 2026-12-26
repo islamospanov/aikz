@@ -18,9 +18,9 @@ export interface Category {
 
 export interface City {
   slug: string;
-  /** Как в карточках (по-русски): по нему фильтруют. */
+  /** As in profiles (in Russian): used for filtering. */
   name: string;
-  /** На языке страницы. */
+  /** In the page language. */
   label: string;
 }
 
@@ -36,21 +36,21 @@ export interface Company {
   name: string;
   tagline: string;
   description: string;
-  /** Язык tagline и description, если уже определён. */
+  /** Language of tagline and description, if already detected. */
   textLang?: string;
-  /** Автоперевод на язык страницы. Оригинал — в самих полях: их правит форма. */
+  /** Machine translation into the page language. The original is in the fields themselves: the form edits them. */
   translation?: { tagline: string; description: string };
   city: string;
   website: string;
   email: string;
   phone: string;
   telegram: string;
-  /** Ник в Instagram без @. */
+  /** Instagram handle without @. */
   instagram: string;
   status: "pending" | "published" | "rejected";
-  /** Причина отказа от модератора; видна только представителю и админу. */
+  /** The moderator's rejection reason; only the representative and administrators see it. */
   moderationNote: string;
-  /** Есть ли правка на проверке; приходит только в кабинете. */
+  /** Whether an edit is under review; sent only in the dashboard. */
   draftStatus?: Draft["status"];
   claimed: boolean;
   categories: string[];
@@ -59,7 +59,7 @@ export interface Company {
   updatedAt: string;
 }
 
-/** Поля карточки, которые меняет представитель. */
+/** Profile fields a representative can change. */
 export type CompanyFields = Pick<
   Company,
   | "name"
@@ -74,7 +74,7 @@ export type CompanyFields = Pick<
   | "categories"
 >;
 
-/** Правка опубликованной карточки: на проверке или отклонена с причиной. */
+/** An edit of a published profile: under review or rejected with a reason. */
 export interface Draft {
   fields: CompanyFields;
   status: "pending" | "rejected";
@@ -106,7 +106,7 @@ export interface ServiceRequest {
   createdAt: string;
 }
 
-/** Компания без почты и представителя, которой оставили заявки: ей пишут вручную. */
+/** A company without an email and a representative that has received requests: it is messaged by hand. */
 export interface Outreach {
   companyId: number;
   companySlug: string;
@@ -116,9 +116,9 @@ export interface Outreach {
   phone: string;
   website: string;
   inviteToken: string;
-  /** Все заявки компании. */
+  /** All requests to the company. */
   total: number;
-  /** Заявки, о которых компании ещё не сообщили. */
+  /** Requests the company hasn't been told about yet. */
   fresh: number;
   since: string;
 }
@@ -138,7 +138,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     res = await fetch("/api" + path, {
       method,
       credentials: "same-origin",
-      // Сервер принимает изменения только как JSON, даже без тела.
+      // The server accepts changes only as JSON, even without a body.
       headers: { "X-Lang": lang, ...(method !== "GET" && { "Content-Type": "application/json" }) },
       body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
     });
@@ -164,7 +164,7 @@ export const useCatalog = () =>
 
 const SITE = t("ИИ-компании Казахстана");
 
-/** Заголовок вкладки. У публичных страниц он должен совпадать с серверным (internal/server/pages.go). */
+/** Tab title. On public pages it must match the server's (internal/server/pages.go). */
 export function useTitle(title: string | undefined) {
   useEffect(() => {
     if (!title) return;
@@ -175,7 +175,7 @@ export function useTitle(title: string | undefined) {
   }, [title]);
 }
 
-/** Действие, меняющее данные: после успеха все загруженные данные обновляются. */
+/** An action that changes data: all loaded data is refreshed on success. */
 export function useAct() {
   const qc = useQueryClient();
   const [error, setError] = useState("");

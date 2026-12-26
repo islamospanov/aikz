@@ -11,15 +11,15 @@ export const LANGS: { code: Lang; label: string; name: string }[] = [
 ];
 
 /**
- * Язык страницы — из адреса: /kk/…, /en/… и так далее, без префикса — русский. Переключатель
- * открывает другой адрес с перезагрузкой, поэтому язык не меняется, пока страница открыта.
+ * The page language comes from the URL: /kk/…, /en/… and so on, no prefix means Russian. The switcher
+ * opens another URL with a reload, so the language never changes while a page is open.
  */
 export const lang: Lang = (/^\/(kk|en|th|zh)(?=\/|$)/.exec(window.location.pathname)?.[1] as Lang | undefined) ?? "ru";
 document.documentElement.lang = lang;
 
 export const prefix = (l: Lang) => (l === "ru" ? "" : "/" + l);
 
-/** Адрес этой же страницы на другом языке; path — без префикса, как в useLocation. */
+/** The URL of the same page in another language; path has no prefix, as in useLocation. */
 export const langPath = (l: Lang, path: string) => (l !== "ru" && path === "/" ? prefix(l) : prefix(l) + path);
 
 export type Key = keyof typeof messages;
@@ -28,17 +28,17 @@ type Params = Record<string, string | number>;
 const fill = (text: string, params?: Params) =>
   params ? text.replace(/\{(\w+)\}/g, (all, name: string) => String(params[name] ?? all)) : text;
 
-// Место языка в строке messages.
+// Position of the language in a messages row.
 const column = { kk: 0, en: 1, th: 2, zh: 3 } as const;
 
 const raw = (key: Key): string => (lang === "ru" ? key : messages[key][column[lang]]);
 
-/** Перевод. Ключ — русский текст, {имя} — подстановка. Нет ключа в messages.ts — ошибка сборки. */
+/** Translation. The key is the Russian text, {name} is a placeholder. A key missing from messages.ts is a build error. */
 export const t = (key: Key, params?: Params) => fill(raw(key), params);
 
-/** Перевод с разметкой: "Текст <a>ссылка</a>" и { a: (text) => <Link …>{text}</Link> }. */
+/** Translation with markup: "Text <a>link</a>" and { a: (text) => <Link …>{text}</Link> }. */
 export function rich(key: Key, tags: Record<string, (text: string) => ReactNode>, params?: Params): ReactNode {
-  // После split части идут по три: обычный текст, имя тега, его содержимое.
+  // After split the parts come in threes: plain text, tag name, tag content.
   const parts = raw(key).split(/<(\w+)>(.*?)<\/\1>/);
   const out: ReactNode[] = [];
   for (let i = 0; i < parts.length; i += 3) {
@@ -61,17 +61,17 @@ const nouns = {
   companies: { ru: ["компания", "компании", "компаний"], kk: " компания", th: " บริษัท", zh: "家公司", en: ["company", "companies"] },
 } as const;
 
-/** Число с существительным: «3 отзыва», «3 пікір», "3 reviews". */
+/** A number with a noun: "3 отзыва", "3 пікір", "3 reviews". */
 export function count(n: number, noun: keyof typeof nouns) {
   const w = nouns[noun];
   if (lang === "ru") return plural(n, w.ru[0], w.ru[1], w.ru[2]);
   if (lang === "en") return `${n} ${w.en[n === 1 ? 0 : 1]}`;
-  return n + w[lang]; // без форм числа; в китайском и без пробела
+  return n + w[lang]; // no plural forms; Chinese has no space either
 }
 
-// Казахские даты пишем сами: не в каждом браузере есть данные Intl для kk.
+// Kazakh dates are formatted by hand: not every browser has Intl data for kk.
 const kkMonths = "қаңтар ақпан наурыз сәуір мамыр маусым шілде тамыз қыркүйек қазан қараша желтоқсан".split(" ");
-// Тайские — тоже сами: Intl добавляет к году эру, а по умолчанию берёт буддийский календарь.
+// So are Thai ones: Intl adds the era to the year and uses the Buddhist calendar by default.
 const thMonths = "มกราคม กุมภาพันธ์ มีนาคม เมษายน พฤษภาคม มิถุนายน กรกฎาคม สิงหาคม กันยายน ตุลาคม พฤศจิกายน ธันวาคม".split(" ");
 const locale = { ru: "ru-RU", kk: "ru-RU", en: "en-GB", th: "th-TH", zh: "zh-CN" }[lang];
 const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });

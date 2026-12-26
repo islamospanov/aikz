@@ -1,6 +1,6 @@
 package i18n
 
-// cities: русское название → казахское, английское, тайское, китайское.
+// cities: Russian name → Kazakh, English, Thai, Chinese.
 var cities = map[string][4]string{
 	"Алматы":           {"Алматы", "Almaty", "อัลมาตี", "阿拉木图"},
 	"Астана":           {"Астана", "Astana", "อัสตานา", "阿斯塔纳"},
@@ -29,10 +29,10 @@ var cities = map[string][4]string{
 	"Косшы":            {"Қосшы", "Kosshy", "คอสชือ", "科斯希"},
 }
 
-// messages: русский текст → казахский, английский, тайский, китайский. Порядок подстановок (%s, %d)
-// во всех языках одинаковый; полноту и подстановки проверяет тест в internal/server.
+// messages: Russian text → Kazakh, English, Thai, Chinese. The order of placeholders (%s, %d)
+// is the same in all languages; a test in internal/server checks completeness and placeholders.
 var messages = map[string][4]string{
-	// ---------- страницы (pages.go, pages.html) ----------
+	// ---------- pages (pages.go, pages.html) ----------
 	"ИИ-компании Казахстана": {
 		"Қазақстанның ЖИ компаниялары",
 		"AI companies of Kazakhstan",
@@ -189,7 +189,7 @@ var messages = map[string][4]string{
 		"ทำเนียบบริษัทที่นำปัญญาประดิษฐ์มาใช้งานในคาซัคสถาน",
 		"哈萨克斯坦人工智能实施公司目录。"},
 
-	// ---------- названия полей в ошибках ----------
+	// ---------- field names in errors ----------
 	"Имя": {
 		"Аты",
 		"Name",
@@ -256,7 +256,7 @@ var messages = map[string][4]string{
 		"เหตุผลที่ไม่ผ่าน",
 		"未通过原因"},
 
-	// ---------- ошибки ----------
+	// ---------- errors ----------
 	"заполните поле «%s»": {
 		"«%s» өрісін толтырыңыз",
 		"fill in the “%s” field",
@@ -393,7 +393,7 @@ var messages = map[string][4]string{
 		"เกิดข้อผิดพลาด โปรดลองใหม่ภายหลัง",
 		"出了点问题，请稍后再试"},
 
-	// ---------- письма ----------
+	// ---------- emails ----------
 	"Подтвердите почту": {
 		"Поштаңызды растаңыз",
 		"Confirm your email",

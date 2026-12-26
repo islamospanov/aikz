@@ -33,7 +33,7 @@ func TestStats(t *testing.T) {
 	}
 	admin, user := login(adminEmail), login(userEmail)
 
-	// Адрес свой у каждого запуска: база общая, лимит и посетители считаются по адресу.
+	// Each run has its own address: the database is shared, and limits and visitors are counted by address.
 	send := func(ip, ua, body string, cookie *http.Cookie) int {
 		t.Helper()
 		r := httptest.NewRequest("POST", "/api/events", strings.NewReader(body))
@@ -59,8 +59,8 @@ func TestStats(t *testing.T) {
 		{"a", browser, view, nil, 200},
 		{"a", browser, view, nil, 200},
 		{"b", browser, view, nil, 200},
-		{"bot", "Mozilla/5.0 (compatible; Googlebot/2.1)", view, nil, 200}, // не считается
-		{"adm", browser, view, admin, 200},                                 // не считается
+		{"bot", "Mozilla/5.0 (compatible; Googlebot/2.1)", view, nil, 200}, // not counted
+		{"adm", browser, view, admin, 200},                                 // not counted
 		{"a", browser, search, nil, 200},
 		{"b", browser, strings.ToLower(search), user, 200},
 		{"a", browser, `{"kind":"search","query":"a\u0000b` + fmt.Sprint(n) + `"}`, nil, 200},
@@ -79,7 +79,7 @@ func TestStats(t *testing.T) {
 	if w := call(s, "GET", "/api/admin/stats?days=0", "", admin); w.Code != 400 {
 		t.Fatalf("период 0: %d", w.Code)
 	}
-	// Списки сводки обрезаны, а база общая: проверяем свои строки за сегодня.
+	// The summary lists are truncated and the database is shared: check only our own rows for today.
 	var got store.Stats
 	w := call(s, "GET", "/api/admin/stats?days=7", "", admin)
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
@@ -132,7 +132,7 @@ func TestReferrerHost(t *testing.T) {
 	}
 }
 
-// Воронка карточки: просмотр, клик по контакту, начатая и отправленная заявка.
+// Profile funnel: view, contact click, started and sent request.
 func TestStatsFunnel(t *testing.T) {
 	s, st := testServer(t)
 	s.TrustProxy = true
@@ -197,15 +197,15 @@ func TestStatsFunnel(t *testing.T) {
 	event("b", form, nil, 200)
 	event("c", form, nil, 200)
 	post("c", requests, `{"name":"Клиент","contact":"client@example.com","message":"Нужен чат-бот для записи клиентов"}`, nil, 200)
-	post("d", requests, `{"name":"Клиент","contact":"client@example.com","message":"коротко"}`, nil, 400) // не считается
-	// Представитель в своей карточке не считается.
+	post("d", requests, `{"name":"Клиент","contact":"client@example.com","message":"коротко"}`, nil, 400) // not counted
+	// The representative is not counted on their own profile.
 	event("own", view, ownerCookie, 200)
 	event("own", contact(c.ID, "email"), ownerCookie, 200)
 
 	event("a", contact(c.ID, "fax"), nil, 400)
 	event("a", contact(0, "website"), nil, 404)
 	event("a", contact(hidden.ID, "website"), nil, 404)
-	event("a", `{"kind":"request"}`, nil, 400) // отправку отмечает только сервер
+	event("a", `{"kind":"request"}`, nil, 400) // only the server records a sent request
 
 	got, err := st.Stats(ctx, 1)
 	if err != nil {

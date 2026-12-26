@@ -1,5 +1,5 @@
--- Клики по контактам и заявка: contact — нажали на контакт (channel), form — начали
--- заполнять заявку, request — отправили её.
+-- Contact clicks and requests: contact is a click on a contact (channel), form means the visitor
+-- started filling in a request, request means they sent it.
 ALTER TABLE events DROP CONSTRAINT events_kind_check;
 ALTER TABLE events ADD CONSTRAINT events_kind_check CHECK (kind IN ('view', 'search', 'contact', 'form', 'request'));
 ALTER TABLE events ADD COLUMN company_id bigint REFERENCES companies ON DELETE SET NULL;

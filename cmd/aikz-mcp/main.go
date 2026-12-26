@@ -1,8 +1,8 @@
-// Command aikz-mcp — MCP-сервер для Claude Code: ищет, заводит и правит карточки
-// компаний через API сайта от имени администратора. Работает по stdio.
+// Command aikz-mcp is an MCP server for Claude Code: it finds, creates and edits
+// company profiles through the site API as an administrator. It runs over stdio.
 //
-// Окружение: AIKZ_URL (по умолчанию http://localhost:8080), AIKZ_ADMIN_EMAIL
-// и AIKZ_ADMIN_PASSWORD. Подключение к Claude Code — в .mcp.json в корне репозитория.
+// Environment: AIKZ_URL (http://localhost:8080 by default), AIKZ_ADMIN_EMAIL
+// and AIKZ_ADMIN_PASSWORD. It is connected to Claude Code in .mcp.json at the repository root.
 package main
 
 import (
@@ -56,7 +56,7 @@ func env(key, def string) string {
 	return def
 }
 
-// ---------- клиент API сайта ----------
+// ---------- site API client ----------
 
 type client struct {
 	base            string
@@ -66,8 +66,8 @@ type client struct {
 	mu       sync.Mutex
 	loggedIn bool
 
-	// creating — по одному create_company за раз: Claude Code вызывает инструменты
-	// параллельно, и два вызова для одной компании иначе оба пройдут проверку на дубли.
+	// creating allows one create_company at a time: Claude Code calls tools in parallel,
+	// and two calls for the same company would otherwise both pass the duplicate check.
 	creating sync.Mutex
 }
 
@@ -88,7 +88,7 @@ func newClient(base, email, password string) (*client, error) {
 	}, nil
 }
 
-// apiError — ответ сайта с кодом ошибки; текст показываем модели как есть.
+// apiError is an error response from the site; its text is shown to the model as is.
 type apiError struct {
 	code int
 	msg  string
@@ -98,8 +98,8 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("сайт ответил %d: %s", e.code, e.msg)
 }
 
-// call выполняет запрос от имени администратора. Входит при первом запросе
-// и ещё раз, если сессия истекла.
+// call sends a request as the administrator. It signs in on the first request
+// and again if the session has expired.
 func (c *client) call(ctx context.Context, method, path string, in, out any) error {
 	if err := c.ensureLogin(ctx, false); err != nil {
 		return err
@@ -170,7 +170,7 @@ func (c *client) send(ctx context.Context, method, path string, in, out any) err
 	return json.Unmarshal(data, out)
 }
 
-// allCompanies — все карточки любого статуса, из админки.
+// allCompanies returns profiles in any status, from the admin API.
 func (c *client) allCompanies(ctx context.Context) ([]store.Company, error) {
 	var o struct{ Companies []store.Company }
 	err := c.call(ctx, http.MethodGet, "/api/admin/overview", nil, &o)
@@ -185,9 +185,9 @@ func (c *client) company(ctx context.Context, slug string) (*store.Company, erro
 	return &d.Company, nil
 }
 
-// ---------- инструменты ----------
+// ---------- tools ----------
 
-// brief — карточка в выдаче поиска: без длинного описания.
+// brief is a profile in search results, without the long description.
 type brief struct {
 	ID         int64    `json:"id"`
 	Slug       string   `json:"slug"`
@@ -207,7 +207,7 @@ func (c *client) brief(co store.Company) brief {
 
 func (c *client) pageURL(slug string) string { return c.base + "/companies/" + slug }
 
-// host — адрес сайта без схемы, www и хвоста: для поиска дублей.
+// host is a website address without scheme, www and path, used to find duplicates.
 func host(site string) string {
 	s := strings.ToLower(strings.TrimSpace(site))
 	if i := strings.Index(s, "://"); i >= 0 {
@@ -220,7 +220,7 @@ func host(site string) string {
 	return s
 }
 
-// instagramName — ник из ссылки на профиль или из «@ник»; не похоже на ник — пусто.
+// instagramName extracts the handle from a profile link or "@handle"; empty if it doesn't look like a handle.
 func instagramName(v string) string {
 	v = strings.ToLower(strings.TrimSpace(v))
 	if i := strings.Index(v, "instagram.com/"); i >= 0 {
@@ -248,8 +248,8 @@ func matches(co store.Company, query string) bool {
 		(!strings.Contains(q, "instagram.com") && h != "" && host(co.Website) != "" && strings.Contains(host(co.Website), h))
 }
 
-// fields — поля карточки во входе инструментов. В update_company пустое поле
-// означает «не менять», поэтому все поля там необязательные.
+// fields are the profile fields in tool input. In update_company an empty field
+// means "leave unchanged", so all fields are optional there.
 type fields struct {
 	Name        string   `json:"name,omitempty" jsonschema:"название компании, 2–100 символов"`
 	Tagline     string   `json:"tagline,omitempty" jsonschema:"коротко, чем компания занимается: 10–160 символов"`
@@ -427,8 +427,8 @@ func (c *client) register(s *mcp.Server) {
 	})
 }
 
-// companyBody — тело POST/PUT /api/companies: все поля, без omitempty,
-// потому что сервер переписывает карточку целиком.
+// companyBody is the body of POST/PUT /api/companies: all fields, without omitempty,
+// because the server overwrites the whole profile.
 type companyBody struct {
 	Name        string   `json:"name"`
 	Tagline     string   `json:"tagline"`

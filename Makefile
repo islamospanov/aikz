@@ -1,15 +1,15 @@
 .PHONY: run web web-dev db db-stop test build
 
 DATABASE_URL ?= postgres://aikz:aikz@127.0.0.1:5434/aikz?sslmode=disable
-# Админ для локального запуска. На проде задать свои AIKZ_ADMIN_EMAIL и AIKZ_ADMIN_PASSWORD.
+# Admin account for local runs. In production set your own AIKZ_ADMIN_EMAIL and AIKZ_ADMIN_PASSWORD.
 ADMIN_EMAIL ?= admin@example.com
 ADMIN_PASSWORD ?= adminadmin
 
-# API и собранный фронт на http://localhost:8080. Демо-компании — AIKZ_DEMO=1.
+# API and the built frontend at http://localhost:8080. AIKZ_DEMO=1 adds demo companies.
 run: db web
 	AIKZ_DATABASE_URL='$(DATABASE_URL)' AIKZ_ADMIN_EMAIL='$(ADMIN_EMAIL)' AIKZ_ADMIN_PASSWORD='$(ADMIN_PASSWORD)' AIKZ_DEMO=1 go run ./cmd/aikz
 
-# Фронт с горячей перезагрузкой на http://localhost:5173, /api проксируется на :8080.
+# Frontend with hot reload at http://localhost:5173, /api is proxied to :8080.
 web-dev:
 	cd web && npm run dev
 

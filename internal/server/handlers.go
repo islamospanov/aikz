@@ -19,7 +19,7 @@ import (
 	"aikz/internal/store"
 )
 
-// text обрезает пробелы и проверяет длину поля в символах.
+// text trims spaces and checks the field length in characters.
 func text(field, v string, min, max int) (string, error) {
 	v = strings.TrimSpace(v)
 	n := utf8.RuneCountInString(v)
@@ -44,7 +44,7 @@ func email(v string) (string, error) {
 	return v, nil
 }
 
-// ---------- вход ----------
+// ---------- sign-in ----------
 
 func (s *Server) register(r *http.Request, _ *store.User) (any, error) {
 	var in struct{ Email, Name, Password string }
@@ -82,13 +82,13 @@ func (s *Server) register(r *http.Request, _ *store.User) (any, error) {
 	return u, s.startSession(r, u)
 }
 
-// sendVerification отправляет ссылку для подтверждения почты. Без SMTP пишет её в лог.
+// sendVerification sends an email verification link. Without SMTP it logs the link.
 func (s *Server) sendVerification(r *http.Request, u *store.User) error {
 	token, err := s.Store.CreateEmailVerification(r.Context(), u.ID)
 	if err != nil {
 		return err
 	}
-	// Токен после #, как в ссылке сброса пароля: не уходит на сервер и в логи прокси.
+	// The token goes after #, as in the password reset link: it never reaches the server or proxy logs.
 	link := s.link(lang(r), "/verify") + "#" + token
 	if !s.Mailer.Enabled() {
 		slog.Info("почта выключена, ссылка для подтверждения почты", "email", u.Email, "link", link)
@@ -103,7 +103,7 @@ func (s *Server) sendVerification(r *http.Request, u *store.User) error {
 	return nil
 }
 
-// notify отправляет письмо в фоне: само действие уже сохранено, сбой почты его не отменяет.
+// notify sends an email in the background: the action is already saved, a mail failure doesn't undo it.
 func (s *Server) notify(to, subject, body string) {
 	go func() {
 		if err := s.Mailer.Send(to, "", subject, body); err != nil {
@@ -112,7 +112,7 @@ func (s *Server) notify(to, subject, body string) {
 	}()
 }
 
-// notifyAdmins сообщает администраторам о новой работе в очереди модерации.
+// notifyAdmins tells administrators about new work in the moderation queue.
 func (s *Server) notifyAdmins(r *http.Request, subject, body string) {
 	emails, err := s.Store.AdminEmails(r.Context())
 	if err != nil {
@@ -124,8 +124,8 @@ func (s *Server) notifyAdmins(r *http.Request, subject, body string) {
 	}
 }
 
-// verifyEmail подтверждает почту по токену из письма и входит в аккаунт:
-// ссылку могли открыть на другом устройстве, а владение почтой она уже доказала.
+// verifyEmail verifies the email by the token from the message and signs the user in:
+// the link may be opened on another device, and it has already proved ownership of the email.
 func (s *Server) verifyEmail(r *http.Request, _ *store.User) (any, error) {
 	var in struct{ Token string }
 	if err := decode(r, &in); err != nil {
@@ -166,7 +166,7 @@ func (s *Server) login(r *http.Request, _ *store.User) (any, error) {
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	// Хеш проверяем и для несуществующей почты, чтобы по времени ответа её было не отличить.
+	// Check the hash even for an unknown email, so response time doesn't reveal whether it exists.
 	if !auth.CheckPassword(u.PasswordHash, in.Password) || err != nil {
 		return nil, fail(http.StatusUnauthorized, "неверная почта или пароль")
 	}
@@ -176,8 +176,8 @@ func (s *Server) login(r *http.Request, _ *store.User) (any, error) {
 	return u, s.startSession(r, u)
 }
 
-// forgotPassword отправляет ссылку для сброса пароля. Ответ всегда один и тот же,
-// чтобы по нему нельзя было узнать, есть ли аккаунт с такой почтой.
+// forgotPassword sends a password reset link. The response is always the same,
+// so it can't be used to find out whether an account with this email exists.
 func (s *Server) forgotPassword(r *http.Request, _ *store.User) (any, error) {
 	var in struct{ Email string }
 	if err := decode(r, &in); err != nil {
@@ -191,7 +191,7 @@ func (s *Server) forgotPassword(r *http.Request, _ *store.User) (any, error) {
 		return nil, err
 	}
 	ok := map[string]bool{"ok": true}
-	// Не больше трёх писем в час на один адрес, с каких бы IP ни просили: не даём завалить чужой ящик.
+	// At most three emails per hour to one address, whatever the IP: don't let anyone flood someone else's inbox.
 	if !s.limit.allow("forgot-email|"+addr, 3, time.Hour) {
 		return ok, nil
 	}
@@ -206,7 +206,7 @@ func (s *Server) forgotPassword(r *http.Request, _ *store.User) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// В ссылке токен после #: эта часть адреса не уходит на сервер и не попадает в логи прокси.
+	// The token goes after #: this part of the URL is not sent to the server and stays out of proxy logs.
 	link := s.link(lang(r), "/reset") + "#" + token
 	if !s.Mailer.Enabled() {
 		slog.Info("почта выключена, ссылка для сброса пароля", "email", addr, "link", link)
@@ -226,7 +226,7 @@ func (s *Server) forgotPassword(r *http.Request, _ *store.User) (any, error) {
 	return ok, nil
 }
 
-// resetPassword ставит новый пароль по токену из письма и сразу входит.
+// resetPassword sets a new password by the token from the email and signs the user in.
 func (s *Server) resetPassword(r *http.Request, _ *store.User) (any, error) {
 	var in struct{ Token, Password string }
 	if err := decode(r, &in); err != nil {
@@ -271,9 +271,9 @@ func (s *Server) logout(r *http.Request, _ *store.User) (any, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
-// ---------- каталог ----------
+// ---------- catalog ----------
 
-// catalogData — услуги, города и частые вопросы: общее для всех страниц каталога.
+// catalogData holds services, cities and the FAQ: shared by all catalog pages.
 type catalogData struct {
 	Categories []store.Category `json:"categories"`
 	Cities     []store.City     `json:"cities"`
@@ -327,7 +327,7 @@ func (s *Server) getCompany(r *http.Request, u *store.User) (any, error) {
 	for i := range reviews {
 		reviews[i].Mine = u != nil && reviews[i].UserID == u.ID
 	}
-	// Правку на проверке видят только представитель и админ.
+	// Only the representative and administrators see an edit under review.
 	var draft *store.Draft
 	if manage {
 		if draft, err = s.Store.Draft(r.Context(), c.ID); errors.Is(err, store.ErrNotFound) {
@@ -354,7 +354,7 @@ type companyInput struct {
 
 var instagramName = regexp.MustCompile(`^[a-z0-9._]{1,30}$`)
 
-// instagram приводит ник или ссылку на профиль к нику без @ в нижнем регистре.
+// instagram turns a handle or a profile link into a lowercase handle without @.
 func instagram(v string) (string, error) {
 	v = strings.ToLower(strings.TrimSpace(v))
 	if v == "" {
@@ -373,7 +373,7 @@ func instagram(v string) (string, error) {
 	return v, nil
 }
 
-// apply проверяет поля и переносит их в c.
+// apply validates the fields and copies them to c.
 func (s *Server) apply(r *http.Request, in *companyInput, c *store.Company) (err error) {
 	if c.Name, err = text("Название", in.Name, 2, 100); err != nil {
 		return err
@@ -434,8 +434,8 @@ func (s *Server) apply(r *http.Request, in *companyInput, c *store.Company) (err
 	return nil
 }
 
-// createCompany: админ публикует карточку сразу и без представителя,
-// остальные подают заявку и становятся представителем после модерации.
+// createCompany: an administrator publishes a profile at once and without a representative,
+// others submit it and become the representative after moderation.
 func (s *Server) createCompany(r *http.Request, u *store.User) (any, error) {
 	var in companyInput
 	if err := decode(r, &in); err != nil {
@@ -485,8 +485,8 @@ func (s *Server) updateCompany(r *http.Request, u *store.User) (any, error) {
 	if err := s.apply(r, &in, c); err != nil {
 		return nil, err
 	}
-	// Правки представителя к опубликованной карточке проходят модерацию: до решения
-	// в каталоге остаётся прежняя версия. Админ правит сразу.
+	// A representative's edits to a published profile are moderated: until a decision
+	// the catalog keeps the previous version. Administrators edit directly.
 	if c.Status == store.StatusPublished && !u.Admin() {
 		return s.submitDraft(r, u, c, before)
 	}
@@ -494,12 +494,12 @@ func (s *Server) updateCompany(r *http.Request, u *store.User) (any, error) {
 		return nil, err
 	}
 	if !u.Admin() {
-		// Неопубликованную карточку правят напрямую, старая правка больше не нужна.
+		// An unpublished profile is edited directly, the old draft is no longer needed.
 		if err := s.Store.DiscardDraft(r.Context(), c.ID); err != nil {
 			return nil, err
 		}
 	}
-	// Отклонённая карточка после правки возвращается на модерацию.
+	// A rejected profile goes back to moderation after an edit.
 	if c.Status == store.StatusRejected && !u.Admin() {
 		c.Status = store.StatusPending
 		if err := s.Store.SetCompanyStatus(r.Context(), c.ID, c.Status, ""); err != nil {
@@ -511,8 +511,8 @@ func (s *Server) updateCompany(r *http.Request, u *store.User) (any, error) {
 	return c, nil
 }
 
-// submitDraft кладёт правку опубликованной карточки на проверку. Если представитель
-// вернул всё как было, правка просто убирается.
+// submitDraft queues an edit of a published profile for review. If the representative
+// changed everything back, the draft is simply removed.
 func (s *Server) submitDraft(r *http.Request, u *store.User, edited *store.Company, before store.CompanyFields) (any, error) {
 	ctx := r.Context()
 	after := edited.Fields()
@@ -535,11 +535,11 @@ func (s *Server) submitDraft(r *http.Request, u *store.User, edited *store.Compa
 		}
 		s.notifyAdmins(r, "Правка карточки на модерации: "+before.Name, body)
 	}
-	// Возвращаем карточку как она есть в каталоге.
+	// Return the profile as it is in the catalog.
 	return s.Store.Company(ctx, store.CompanyFilter{ID: edited.ID})
 }
 
-// published находит опубликованную компанию из пути запроса.
+// published finds the published company from the request path.
 func (s *Server) published(r *http.Request) (*store.Company, error) {
 	id, err := pathID(r)
 	if err != nil {
@@ -548,9 +548,9 @@ func (s *Server) published(r *http.Request) (*store.Company, error) {
 	return s.Store.Company(r.Context(), store.CompanyFilter{ID: id, Status: store.StatusPublished})
 }
 
-// claimCompany — заявка «это моя компания». С кодом из приглашения, которое
-// администратор отправил компании (например, в Direct), доступ открывается сразу:
-// код получил только тот, кто читает сообщения компании.
+// claimCompany handles a "this is my company" claim. With the code from an invite
+// the administrator sent to the company (e.g. in a direct message) access is granted at once:
+// only someone who reads the company's messages could have received the code.
 func (s *Server) claimCompany(r *http.Request, u *store.User) (any, error) {
 	var in struct{ Comment, Invite string }
 	if err := decode(r, &in); err != nil {
@@ -598,7 +598,7 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	// Website — поле-ловушка: человек его не видит, заполняют только боты.
+	// Website is a honeypot field: people don't see it, only bots fill it in.
 	if in.Website != "" {
 		return map[string]bool{"ok": true}, nil
 	}
@@ -630,7 +630,7 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 	}
 	s.countRequest(r, u, c.ID)
 	if c.Email != "" {
-		// Письмо — удобство: заявка уже сохранена и видна в кабинете, сбой почты её не теряет.
+		// The email is a convenience: the request is already saved and visible in the dashboard, a mail failure doesn't lose it.
 		lang := s.companyLang(r, c)
 		go func() {
 			body := i18n.T(lang, "Здравствуйте!\n\nКомпании «%s» оставили заявку в каталоге ИИ-компаний Казахстана.\n\n"+
@@ -644,7 +644,7 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 			}
 		}()
 	} else if !c.Claimed {
-		// Заявку компании без почты и представителя передаёт администратор вручную.
+		// The administrator relays requests by hand to companies without an email and a representative.
 		s.notifyAdmins(r, "Заявку нужно передать: "+c.Name, fmt.Sprintf(
 			"Компании «%s» оставили заявку, но у неё нет почты и представителя. "+
 				"Напишите компании — готовый текст и ссылка-приглашение в разделе «Передать заявки».\n", c.Name))
@@ -652,7 +652,7 @@ func (s *Server) createRequest(r *http.Request, u *store.User) (any, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
-// companyLang — язык писем компании: как у представителя, а без него русский.
+// companyLang is the company's email language: the representative's, or Russian if there is none.
 func (s *Server) companyLang(r *http.Request, c *store.Company) string {
 	if c.OwnerID == nil {
 		return i18n.RU
@@ -750,7 +750,7 @@ func (s *Server) cabinet(r *http.Request, u *store.User) (any, error) {
 	return map[string]any{"companies": companies, "inbox": inbox, "sent": sent}, nil
 }
 
-// ---------- админка ----------
+// ---------- admin ----------
 
 func (s *Server) adminOverview(r *http.Request, _ *store.User) (any, error) {
 	ctx := r.Context()
@@ -782,8 +782,8 @@ func (s *Server) adminOverview(r *http.Request, _ *store.User) (any, error) {
 		"outreach": outreach}, nil
 }
 
-// adminRelayed: администратор написал компании о её заявках, убираем её из очереди
-// до следующей заявки.
+// adminRelayed: the administrator has messaged the company about its requests, remove it from the queue
+// until the next request.
 func (s *Server) adminRelayed(r *http.Request, _ *store.User) (any, error) {
 	id, err := pathID(r)
 	if err != nil {
@@ -825,8 +825,8 @@ func (s *Server) adminCompanyStatus(r *http.Request, _ *store.User) (any, error)
 	return map[string]bool{"ok": true}, nil
 }
 
-// adminResolveDraft одобряет или отклоняет правку карточки. at — время подачи правки,
-// которую видел модератор: если представитель успел её изменить, решение не применяется.
+// adminResolveDraft approves or rejects a profile edit. at is the submission time of the edit
+// the moderator saw: if the representative has changed it since, the decision is not applied.
 func (s *Server) adminResolveDraft(r *http.Request, _ *store.User) (any, error) {
 	id, err := pathID(r)
 	if err != nil {
@@ -883,7 +883,7 @@ func (s *Server) notifyOwnerDraft(r *http.Request, c *store.Company, approved bo
 		owner.Name, c.Name, reason, page+"/edit"))
 }
 
-// notifyOwner сообщает представителю решение модератора по карточке.
+// notifyOwner tells the representative the moderator's decision on the profile.
 func (s *Server) notifyOwner(r *http.Request, c *store.Company, status, note string) {
 	owner, err := s.Store.UserByID(r.Context(), *c.OwnerID)
 	if err != nil {

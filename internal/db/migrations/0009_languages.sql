@@ -1,4 +1,4 @@
--- Казахский и английский. Пустой перевод — показываем русский текст.
+-- Kazakh and English. If a translation is empty, the Russian text is shown.
 ALTER TABLE categories
     ADD COLUMN name_kk  text NOT NULL DEFAULT '',
     ADD COLUMN name_en  text NOT NULL DEFAULT '',
@@ -37,5 +37,5 @@ ALTER TABLE news
     ADD COLUMN summary_kk text NOT NULL DEFAULT '',
     ADD COLUMN summary_en text NOT NULL DEFAULT '';
 
--- Язык писем: на каком человек последний раз входил на сайт.
+-- Email language: the one the person last used to sign in to the site.
 ALTER TABLE users ADD COLUMN lang text NOT NULL DEFAULT 'ru' CHECK (lang IN ('ru', 'kk', 'en'));

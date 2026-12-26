@@ -15,7 +15,7 @@ import (
 	"aikz/internal/store"
 )
 
-// testServer поднимает сервер на базе из AIKZ_TEST_DATABASE_URL; без неё тест пропускается.
+// testServer starts a server on the database from AIKZ_TEST_DATABASE_URL; without it the test is skipped.
 func testServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
 	url := os.Getenv("AIKZ_TEST_DATABASE_URL")
@@ -70,14 +70,14 @@ func TestPasswordReset(t *testing.T) {
 	}
 	oldSession := &http.Cookie{Name: cookieName, Value: oldToken}
 
-	// Ответ одинаковый для существующей и несуществующей почты.
+	// The response is the same for existing and unknown emails.
 	for _, addr := range []string{email, "nobody-" + email} {
 		if w := call(s, "POST", "/api/auth/forgot", `{"email":"`+addr+`"}`, nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"ok":true`) {
 			t.Fatalf("forgot %s: %d %s", addr, w.Code, w.Body)
 		}
 	}
 
-	// Новая ссылка отменяет прежнюю.
+	// A new link cancels the previous one.
 	first, err := st.CreatePasswordReset(ctx, u.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatalf("старая сессия должна закрыться: %d", w.Code)
 	}
 
-	// Ссылка одноразовая.
+	// The link is single-use.
 	if w := call(s, "POST", "/api/auth/reset", `{"token":"`+token+`","password":"other-password"}`, nil); w.Code != 400 {
 		t.Fatalf("повторный сброс: %d %s", w.Code, w.Body)
 	}

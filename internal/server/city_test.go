@@ -11,8 +11,8 @@ import (
 	"aikz/internal/store"
 )
 
-// Город необязателен: карточка без него публикуется, видна в каталоге
-// и не добавляет пустой город в фильтр.
+// The city is optional: a profile without one is published, appears in the catalog
+// and doesn't add an empty city to the filter.
 func TestCompanyWithoutCity(t *testing.T) {
 	s, st := testServer(t)
 	n := time.Now().UnixNano()

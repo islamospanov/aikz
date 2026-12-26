@@ -1,5 +1,5 @@
--- Автоперевод карточек. source — отпечаток текста, с которого переводили: если компания
--- поправила описание, старый перевод не показывается, пока не готов новый.
+-- Machine translation of profiles. source is a fingerprint of the translated text: if the company
+-- edits its description, the old translation is hidden until the new one is ready.
 CREATE TABLE company_translations (
     company_id  bigint NOT NULL REFERENCES companies ON DELETE CASCADE,
     lang        text NOT NULL CHECK (lang IN ('ru', 'kk', 'en', 'th', 'zh')),
@@ -8,7 +8,7 @@ CREATE TABLE company_translations (
     description text NOT NULL,
     PRIMARY KEY (company_id, lang)
 );
--- С какого текста карточка уже переведена и на каком языке он написан ('' — не из языков сайта).
+-- Which text the profile is already translated from and its language ('' if not one of the site languages).
 ALTER TABLE companies
     ADD COLUMN translated_source text NOT NULL DEFAULT '',
     ADD COLUMN text_lang         text NOT NULL DEFAULT '';

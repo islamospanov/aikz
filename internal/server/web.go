@@ -21,15 +21,15 @@ var (
 	reDesc  = regexp.MustCompile(`<meta name="description" content="[^"]*"\s*/?>`)
 )
 
-// web отдаёт файлы фронта. Любой другой адрес — index.html: маршруты разбирает
-// браузер. В публичные страницы (каталог, услуги, города, компании) сервер
-// сразу вставляет <head> и содержимое: многие роботы не выполняют JavaScript.
+// web serves the frontend files. Any other path gets index.html: the browser handles
+// routing. For public pages (catalog, services, cities, companies) the server
+// inserts <head> and the content right away: many crawlers don't run JavaScript.
 func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	clean := path.Clean("/" + r.URL.Path)
 	if clean != "/" {
 		file := filepath.Join(s.WebDir, filepath.FromSlash(clean))
 		if st, err := os.Stat(file); err == nil && !st.IsDir() {
-			if strings.HasPrefix(clean, "/assets/") { // в именах файлов сборки есть хеш
+			if strings.HasPrefix(clean, "/assets/") { // build file names contain a hash
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
 			http.ServeFile(w, r, file)
@@ -40,7 +40,7 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Файл маленький, читаем на каждый запрос: пересборка фронта видна без перезапуска сервера.
+	// The file is small, so read it on every request: a frontend rebuild shows up without a server restart.
 	data, err := os.ReadFile(filepath.Join(s.WebDir, "index.html"))
 	if err != nil {
 		http.Error(w, "фронт не собран: выполните make web", http.StatusServiceUnavailable)
@@ -58,14 +58,14 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		case err == nil:
 			p = found
 		case errors.Is(err, store.ErrNotFound):
-			// Тело то же: автор неопубликованной карточки увидит её, когда браузер сходит в API.
+			// The body is the same: the author of an unpublished profile will see it once the browser calls the API.
 			code = http.StatusNotFound
 		default:
 			slog.Error("страница", "path", clean, "err", err)
 			code = http.StatusInternalServerError
 		}
 	}
-	// Вошедшему данные могут отличаться (свой отзыв, право правки): пусть браузер запросит их сам.
+	// Data may differ for a signed-in user (own review, edit rights): let the browser request it itself.
 	if _, err := r.Cookie(cookieName); err == nil {
 		p.Boot = nil
 	}
@@ -89,7 +89,7 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(out))
 }
 
-// privatePage — страницы без содержимого для поиска: вход, кабинет, формы, админка.
+// privatePage matches pages with no content for search: sign-in, dashboard, forms, admin.
 func privatePage(path string) bool {
 	switch path {
 	case "/add", "/login", "/forgot", "/reset", "/verify", "/cabinet", "/admin", "/admin/stats":
@@ -98,7 +98,7 @@ func privatePage(path string) bool {
 	return strings.HasPrefix(path, "/companies/") && strings.HasSuffix(path, "/edit")
 }
 
-// oldFilterURL — новый адрес для прежних ссылок вида /?category=chatbots.
+// oldFilterURL is the new address for old links like /?category=chatbots.
 func oldFilterURL(r *http.Request, path string) string {
 	q := r.URL.Query()
 	category := q.Get("category")

@@ -7,9 +7,9 @@ type question struct {
 	A string `json:"a"`
 }
 
-// faq — частые вопросы на главной, по языкам. Ответы про сам каталог должны совпадать
-// с тем, как он работает: их цитируют поисковики и ИИ-ассистенты. Меняя ответ на одном
-// языке, поменяйте и на остальных.
+// faq is the home page FAQ by language. Answers about the catalog itself must match
+// how it works: search engines and AI assistants quote them. When you change an answer
+// in one language, change it in the others too.
 var faq = map[string][]question{
 	i18n.RU: {
 		{"У кого заказать внедрение или интеграцию ИИ в Казахстане?",

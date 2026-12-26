@@ -1,4 +1,4 @@
-// Package auth — хеши паролей и токены сессий.
+// Package auth provides password hashes and session tokens.
 package auth
 
 import (
@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-// pbkdf2 из стандартной библиотеки: без зависимостей. 600 000 итераций — совет OWASP для SHA-256.
+// PBKDF2 from the standard library, no dependencies. 600,000 iterations is the OWASP recommendation for SHA-256.
 const (
 	iterations = 600_000
 	keyLen     = 32
@@ -33,7 +33,7 @@ func ValidatePassword(password string) error {
 	return nil
 }
 
-// HashPassword возвращает строку вида pbkdf2-sha256$600000$соль$хеш.
+// HashPassword returns a string like pbkdf2-sha256$600000$salt$hash.
 func HashPassword(password string) (string, error) {
 	if password == "" {
 		return "", errors.New("пустой пароль")
@@ -47,7 +47,7 @@ func HashPassword(password string) (string, error) {
 	return fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", iterations, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
-// CheckPassword сравнивает пароль с хешем. Пустой или битый хеш не подходит ни к чему.
+// CheckPassword compares a password with a hash. An empty or malformed hash matches nothing.
 func CheckPassword(hash, password string) bool {
 	parts := strings.Split(hash, "$")
 	if len(parts) != 4 || parts[0] != "pbkdf2-sha256" {
@@ -69,14 +69,14 @@ func CheckPassword(hash, password string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// NewToken — случайный токен сессии для cookie.
+// NewToken returns a random session token for the cookie.
 func NewToken() string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	return b64.EncodeToString(b)
 }
 
-// TokenHash — то, что хранится в базе вместо токена.
+// TokenHash is what the database stores instead of the token.
 func TokenHash(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]

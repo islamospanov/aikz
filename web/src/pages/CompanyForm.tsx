@@ -19,7 +19,7 @@ const empty = {
   categories: [] as string[],
 };
 
-/** Новая компания (/add) или правка существующей (/companies/:slug/edit). */
+/** New company (/add) or editing an existing one (/companies/:slug/edit). */
 export function CompanyForm() {
   const { slug } = useParams();
   const me = useMe();
@@ -35,7 +35,7 @@ export function CompanyForm() {
   const company = existing.data?.company;
   const draft = existing.data?.draft;
   useEffect(() => {
-    // Если правка уже на проверке или отклонена, продолжаем с неё, а не с версии из каталога.
+    // If an edit is already under review or rejected, continue from it, not from the catalog version.
     const fields = draft?.fields ?? company;
     if (fields) setForm({ ...empty, ...fields });
   }, [company?.id]);

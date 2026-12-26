@@ -14,10 +14,10 @@ import (
 	"aikz/internal/store"
 )
 
-// Боты, которые выполняют JavaScript или сами шлют запросы; остальные до счётчика не доходят.
+// Bots that run JavaScript or send requests themselves; the others never reach the counter.
 var reBot = regexp.MustCompile(`(?i)bot\b|bot/|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl/|wget/|python|go-http-client`)
 
-// clip убирает управляющие символы и лишние пробелы и обрезает строку до max символов.
+// clip removes control characters and extra spaces and cuts the string to max characters.
 func clip(v string, max int) string {
 	v = strings.Map(func(c rune) rune {
 		if unicode.IsControl(c) {
@@ -32,7 +32,7 @@ func clip(v string, max int) string {
 	return v
 }
 
-// referrerHost — домен без www из адреса, с которого пришли. Свой сайт — не источник.
+// referrerHost is the domain, without www, the visitor came from. Our own site is not a source.
 func (s *Server) referrerHost(v string) string {
 	u, err := url.Parse(v)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
@@ -46,7 +46,7 @@ func (s *Server) referrerHost(v string) string {
 
 var channels = []string{"website", "email", "phone", "telegram", "instagram"}
 
-// newEvent заполняет посетителя. false — бот или администратор, их не считаем.
+// newEvent fills in the visitor. false means a bot or an administrator, who are not counted.
 func (s *Server) newEvent(r *http.Request, u *store.User, kind string) (store.Event, bool) {
 	ua := clip(r.UserAgent(), 400)
 	if ua == "" || reBot.MatchString(ua) || u.Admin() {
@@ -59,7 +59,7 @@ func (s *Server) newEvent(r *http.Request, u *store.User, kind string) (store.Ev
 	return e, true
 }
 
-// countRequest отмечает отправленную заявку. Заявка уже сохранена: сбой статистики её не отменяет.
+// countRequest records a sent request. The request is already saved: a statistics failure doesn't undo it.
 func (s *Server) countRequest(r *http.Request, u *store.User, companyID int64) {
 	e, ok := s.newEvent(r, u, store.EventRequest)
 	if !ok {
@@ -71,7 +71,7 @@ func (s *Server) countRequest(r *http.Request, u *store.User, companyID int64) {
 	}
 }
 
-// addEvent записывает событие из браузера. Отправку заявки сервер отмечает сам.
+// addEvent records an event from the browser. The server records sent requests itself.
 func (s *Server) addEvent(r *http.Request, u *store.User) (any, error) {
 	var in struct {
 		Kind, Path, Referrer, Source, Medium, Campaign string
@@ -93,7 +93,7 @@ func (s *Server) addEvent(r *http.Request, u *store.User) (any, error) {
 	}
 	switch in.Kind {
 	case store.EventView:
-		// Параметры адреса не храним: там бывает код приглашения.
+		// URL parameters are not stored: they may contain an invite code.
 		path, _, _ := strings.Cut(in.Path, "?")
 		path, _, _ = strings.Cut(path, "#")
 		if !strings.HasPrefix(path, "/") {
@@ -110,7 +110,7 @@ func (s *Server) addEvent(r *http.Request, u *store.User) (any, error) {
 		if e.Query == "" && e.Category == "" && e.City == "" {
 			return nil, fail(http.StatusBadRequest, "пустой поиск")
 		}
-		// Число результатов считаем сами, а не берём из браузера.
+		// Count the results here instead of trusting the browser.
 		found, err := s.Store.Companies(r.Context(), store.CompanyFilter{
 			Status: store.StatusPublished, Query: e.Query, Category: e.Category, City: e.City,
 		})

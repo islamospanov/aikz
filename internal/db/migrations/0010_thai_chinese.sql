@@ -1,6 +1,6 @@
--- Тайский и китайский. Новости остаются на русском: столбцы news.*_kk и news.*_en из 0009
--- больше не используются. Удалить их можно отдельно, когда этот код уже выкачен:
--- при выкатке прежняя версия сервера ещё читает их.
+-- Thai and Chinese. News stays in Russian: the news.*_kk and news.*_en columns from 0009
+-- are no longer used. They can be dropped separately once this code is deployed:
+-- during the rollout the previous server version still reads them.
 ALTER TABLE categories
     ADD COLUMN name_th  text NOT NULL DEFAULT '',
     ADD COLUMN name_zh  text NOT NULL DEFAULT '',

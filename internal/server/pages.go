@@ -18,7 +18,7 @@ const siteName = "ИИ-компании Казахстана"
 //go:embed pages.html
 var pagesHTML string
 
-// pages — шаблоны по языкам: t, date и ссылки уже знают свой язык.
+// pages holds templates by language: t, date and links already know their language.
 var pages = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for _, lang := range i18n.Langs {
@@ -41,30 +41,30 @@ var pages = func() map[string]*template.Template {
 
 var ogLocales = map[string]string{i18n.RU: "ru_RU", i18n.KK: "kk_KZ", i18n.EN: "en_US", i18n.TH: "th_TH", i18n.ZH: "zh_CN"}
 
-// alternate — та же страница на другом языке.
+// alternate is the same page in another language.
 type alternate struct{ Lang, URL, Path, Label string }
 
 var langLabels = map[string]string{i18n.RU: "RU", i18n.KK: "ҚАЗ", i18n.EN: "EN", i18n.TH: "ไทย", i18n.ZH: "中文"}
 
-// bootQuery — ответ API, вложенный в страницу: React берёт его вместо первого запроса.
-// Key совпадает с queryKey в web/src.
+// bootQuery is an API response embedded in the page: React uses it instead of the first request.
+// Key matches queryKey in web/src.
 type bootQuery struct {
 	Key  []any `json:"key"`
 	Data any   `json:"data"`
 }
 
-// page — публичная страница: что попадёт в <head> и в #root.
+// page is a public page: what goes into <head> and #root.
 type page struct {
 	Lang, OGLocale                string
 	Alternates                    []alternate
 	Site, Title, Description, URL string
 	NoIndex                       bool
-	LD                            any // разметка schema.org
+	LD                            any // schema.org markup
 	Boot                          []bootQuery
 
 	H1, Lead  string
-	Home      bool   // главная, без услуги и города в адресе
-	Service   string // slug услуги
+	Home      bool   // home page, no service or city in the path
+	Service   string // service slug
 	Catalog   *catalogData
 	Companies []store.Company
 
@@ -73,7 +73,7 @@ type page struct {
 	Reviews []store.Review
 }
 
-// ServiceName — название услуги по slug, для шаблона.
+// ServiceName is the service name by slug, for the template.
 func (p *page) ServiceName(slug string) string {
 	for _, c := range p.Catalog.Categories {
 		if c.Slug == slug {
@@ -83,14 +83,14 @@ func (p *page) ServiceName(slug string) string {
 	return slug
 }
 
-// CityName — название города на языке страницы.
+// CityName is the city name in the page language.
 func (p *page) CityName(ru string) string { return i18n.City(p.Lang, ru) }
 
 func (p *page) t(ru string, args ...any) string { return i18n.T(p.Lang, ru, args...) }
 
 type ld = map[string]any
 
-// publicPage собирает страницу для поиска. ErrNotFound — такой страницы нет.
+// publicPage builds a page for search engines. ErrNotFound means there is no such page.
 func (s *Server) publicPage(r *http.Request, lang, path string) (*page, error) {
 	ctx := r.Context()
 	p := &page{Lang: lang, OGLocale: ogLocales[lang], Site: i18n.T(lang, siteName), URL: s.link(lang, path)}
@@ -111,7 +111,7 @@ func (s *Server) publicPage(r *http.Request, lang, path string) (*page, error) {
 	return nil, store.ErrNotFound
 }
 
-// catalogPage — главная, страница услуги (/services/<slug>) или города (/cities/<slug>).
+// catalogPage is the home page, a service page (/services/<slug>) or a city page (/cities/<slug>).
 func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err error) {
 	ctx, q := r.Context(), r.URL.Query()
 	f := store.CompanyFilter{Status: store.StatusPublished, Query: strings.TrimSpace(q.Get("q")), City: q.Get("city"), Lang: p.Lang}
@@ -157,7 +157,7 @@ func (s *Server) catalogPage(r *http.Request, p *page, kind, slug string) (err e
 	if p.Companies, err = s.Store.Companies(ctx, f); err != nil {
 		return err
 	}
-	// Пустая страница услуги в поиске бесполезна: откроем её, когда появятся компании.
+	// An empty service page is useless in search: it will be indexed once it has companies.
 	p.NoIndex = !p.Home && len(p.Companies) == 0
 	p.Boot = []bootQuery{
 		{[]any{"catalog"}, p.Catalog},

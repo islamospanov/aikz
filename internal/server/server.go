@@ -1,4 +1,4 @@
-// Package server — HTTP API и раздача собранного фронта.
+// Package server is the HTTP API and serves the built frontend.
 package server
 
 import (
@@ -24,9 +24,9 @@ const cookieName = "aikz_session"
 type Config struct {
 	Store      *store.Store
 	Mailer     *mail.Mailer
-	BaseURL    string // внешний адрес, для ссылок в письмах и флага Secure у cookie
-	WebDir     string // собранный фронт (web/dist)
-	TrustProxy bool   // брать адрес клиента из заголовков прокси
+	BaseURL    string // public URL, for links in emails and the cookie Secure flag
+	WebDir     string // built frontend (web/dist)
+	TrustProxy bool   // take the client address from proxy headers
 }
 
 type Server struct {
@@ -48,11 +48,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-// Кому доступен маршрут.
+// Who can access a route.
 const (
 	anyone = iota
 	signedIn
-	verified // вошёл и подтвердил почту
+	verified // signed in with a verified email
 	adminOnly
 )
 
@@ -103,7 +103,7 @@ func (s *Server) routes() {
 	})
 }
 
-// httpError — ошибка, текст которой можно показать пользователю. Переводится при ответе.
+// httpError is an error whose text can be shown to the user. It is translated in the response.
 type httpError struct {
 	code   int
 	format string
@@ -116,19 +116,19 @@ func fail(code int, format string, args ...any) error {
 	return &httpError{code: code, format: format, args: args}
 }
 
-// lang — язык запроса к API: фронт передаёт его заголовком.
+// lang is the language of an API request: the frontend sends it in a header.
 func lang(r *http.Request) string { return i18n.Parse(r.Header.Get("X-Lang")) }
 
-// link — полный адрес страницы на нужном языке, для писем.
+// link is the full page URL in the given language, for emails.
 func (s *Server) link(lang, path string) string { return s.BaseURL + i18n.Path(lang, path) }
 
-// setCookie — значение контекста, через которое обработчик просит поставить cookie.
+// setCookie is the context value a handler uses to ask for a cookie to be set.
 type cookieKey struct{}
 
 func (s *Server) handle(pattern string, access int, fn handler) {
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		// Запросы, меняющие данные, принимаем только как JSON: простая HTML-форма
-		// с чужого сайта такой запрос не отправит (защита от CSRF вместе с SameSite).
+		// Requests that change data are accepted only as JSON: a plain HTML form
+		// on another site can't send one (CSRF protection together with SameSite).
 		if r.Method != http.MethodGet {
 			if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 				writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "нужен Content-Type: application/json"})
@@ -191,7 +191,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// decode читает тело запроса в v. Лишние поля — ошибка.
+// decode reads the request body into v. Unknown fields are an error.
 func decode(r *http.Request, v any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10))
 	dec.DisallowUnknownFields()
@@ -209,7 +209,7 @@ func pathID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
-// setSession просит обёртку поставить cookie сессии; пустой token её стирает.
+// setSession asks the wrapper to set the session cookie; an empty token clears it.
 func (s *Server) setSession(r *http.Request, token string, expires time.Time) {
 	c := &http.Cookie{
 		Name: cookieName, Value: token, Path: "/", Expires: expires, HttpOnly: true,
@@ -237,7 +237,7 @@ func (s *Server) clientIP(r *http.Request) string {
 	return host
 }
 
-// throttle ограничивает частоту действия с одного адреса.
+// throttle limits how often one address can perform an action.
 func (s *Server) throttle(r *http.Request, action string, n int, window time.Duration) error {
 	if !s.limit.allow(action+"|"+s.clientIP(r), n, window) {
 		return fail(http.StatusTooManyRequests, "слишком часто, попробуйте позже")
@@ -245,7 +245,7 @@ func (s *Server) throttle(r *http.Request, action string, n int, window time.Dur
 	return nil
 }
 
-// limiter — счётчик событий по ключу в скользящем окне, в памяти процесса.
+// limiter counts events by key in a sliding window, in process memory.
 type limiter struct {
 	mu   sync.Mutex
 	hits map[string][]time.Time
@@ -257,7 +257,7 @@ func (l *limiter) allow(key string, n int, window time.Duration) bool {
 	now := time.Now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.hits) > 50_000 { // не даём карте расти без конца
+	if len(l.hits) > 50_000 { // keep the map from growing forever
 		l.hits = map[string][]time.Time{}
 	}
 	kept := l.hits[key][:0]

@@ -1,6 +1,6 @@
 CREATE TABLE users (
     id            bigserial PRIMARY KEY,
-    email         text NOT NULL UNIQUE, -- в нижнем регистре
+    email         text NOT NULL UNIQUE, -- lowercase
     name          text NOT NULL,
     password_hash text NOT NULL,
     role          text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
@@ -8,7 +8,7 @@ CREATE TABLE users (
 );
 
 CREATE TABLE sessions (
-    token_hash bytea PRIMARY KEY, -- sha256 от токена в cookie
+    token_hash bytea PRIMARY KEY, -- sha256 of the cookie token
     user_id    bigint NOT NULL REFERENCES users ON DELETE CASCADE,
     expires_at timestamptz NOT NULL
 );
@@ -37,12 +37,12 @@ CREATE TABLE companies (
     description  text NOT NULL DEFAULT '',
     city         text NOT NULL DEFAULT '',
     website      text NOT NULL DEFAULT '',
-    email        text NOT NULL DEFAULT '', -- сюда же уходят заявки
+    email        text NOT NULL DEFAULT '', -- requests are sent here too
     phone        text NOT NULL DEFAULT '',
     telegram     text NOT NULL DEFAULT '',
     founded_year int,
     status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'published', 'rejected')),
-    owner_id     bigint REFERENCES users ON DELETE SET NULL, -- представитель компании
+    owner_id     bigint REFERENCES users ON DELETE SET NULL, -- company representative
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now()
 );
@@ -55,7 +55,7 @@ CREATE TABLE company_categories (
     PRIMARY KEY (company_id, category_slug)
 );
 
--- Заявка пользователя компании. user_id пуст, если заявку оставили без входа.
+-- A user's request to a company. user_id is null if the request was sent without signing in.
 CREATE TABLE requests (
     id         bigserial PRIMARY KEY,
     company_id bigint NOT NULL REFERENCES companies ON DELETE CASCADE,
@@ -68,7 +68,7 @@ CREATE TABLE requests (
 CREATE INDEX requests_company ON requests (company_id, created_at DESC);
 CREATE INDEX requests_user ON requests (user_id);
 
--- Один отзыв от пользователя на компанию. verified — автор оставлял ей заявку.
+-- One review per user per company. verified: the author has sent the company a request.
 CREATE TABLE reviews (
     id         bigserial PRIMARY KEY,
     company_id bigint NOT NULL REFERENCES companies ON DELETE CASCADE,
@@ -83,7 +83,7 @@ CREATE TABLE reviews (
     UNIQUE (company_id, user_id)
 );
 
--- Заявка «это моя компания».
+-- A "this is my company" claim.
 CREATE TABLE claims (
     id         bigserial PRIMARY KEY,
     company_id bigint NOT NULL REFERENCES companies ON DELETE CASCADE,
@@ -94,7 +94,7 @@ CREATE TABLE claims (
     UNIQUE (company_id, user_id)
 );
 
--- topical: лента целиком про ИИ, отбор по теме не нужен.
+-- topical: the whole feed is about AI, no topic filtering needed.
 CREATE TABLE news_sources (
     id      bigserial PRIMARY KEY,
     name    text NOT NULL,
@@ -112,7 +112,7 @@ INSERT INTO news_sources (name, url, topical) VALUES
     ('Хабр: ИИ', 'https://habr.com/ru/rss/hubs/artificial_intelligence/articles/', true),
     ('TechCrunch AI', 'https://techcrunch.com/category/artificial-intelligence/feed/', true);
 
--- Нерелевантные статьи тоже хранятся (relevant = false), чтобы не разбирать их повторно.
+-- Irrelevant articles are stored too (relevant = false) so they aren't processed again.
 CREATE TABLE news (
     id           bigserial PRIMARY KEY,
     source_id    bigint NOT NULL REFERENCES news_sources ON DELETE CASCADE,

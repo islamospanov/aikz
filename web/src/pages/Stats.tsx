@@ -22,7 +22,7 @@ interface Search {
   emails: string[];
 }
 
-/** Посетители, дошедшие до каждого шага, из открывших карточку. */
+/** Visitors who reached each step, out of those who opened a profile. */
 interface Funnel {
   cards: number;
   leads: number;
@@ -180,7 +180,7 @@ const CHANNELS = [
 
 const percent = (part: number, whole: number) => (whole === 0 ? "—" : `${Math.round((part / whole) * 100)}%`);
 
-/** Доля считается от предыдущего шага. */
+/** The share is counted from the previous step. */
 function FunnelChart({ visitors, funnel: f }: { visitors: number; funnel: Funnel }) {
   if (visitors === 0) return <p className="muted">Посещений пока не было.</p>;
   const steps = [
@@ -259,7 +259,7 @@ function Searches({ items, categories, empty }: { items: Search[]; categories?: 
   );
 }
 
-/** Столбик на день; наведение или фокус показывает числа, те же данные есть таблицей. */
+/** One bar per day; hover or focus shows the numbers, the same data is available as a table. */
 function DaysChart({ days }: { days: Day[] }) {
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(...days.map((d) => d.visitors));

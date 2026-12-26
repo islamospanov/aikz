@@ -17,14 +17,14 @@ import (
 	"aikz/internal/i18n"
 )
 
-// Эти ошибки видит только администратор или автор поддельного запроса, их не переводим.
+// Only administrators or authors of forged requests see these errors, so they are not translated.
 var untranslated = []string{
 	"%s", "неизвестный статус",
 	"представитель успел изменить правку — обновите страницу и посмотрите новую версию",
 	"нужен адрес страницы", "пустой поиск", "неизвестный контакт", "неизвестное событие", "период — от 1 до 365 дней",
 }
 
-// constString собирает строку из литералов, в том числе сложенных через +.
+// constString builds a string from literals, including ones concatenated with +.
 func constString(e ast.Expr) (string, bool) {
 	switch e := e.(type) {
 	case *ast.BasicLit:
@@ -38,7 +38,7 @@ func constString(e ast.Expr) (string, bool) {
 	return "", false
 }
 
-// TestTranslations: у каждого текста из кода и шаблонов есть перевод с теми же подстановками.
+// TestTranslations: every text in code and templates has a translation with the same placeholders.
 func TestTranslations(t *testing.T) {
 	texts := map[string]bool{siteName: true, "пароль слишком длинный": true}
 	for _, m := range regexp.MustCompile(`\(?\bt "([^"]+)"`).FindAllStringSubmatch(pagesHTML, -1) {
@@ -68,7 +68,7 @@ func TestTranslations(t *testing.T) {
 			case *ast.SelectorExpr:
 				fn = x.Sel.Name
 			}
-			// номер аргумента с русским текстом
+			// index of the argument with the Russian text
 			arg, ok := map[string]int{"fail": 1, "T": 1, "t": 0, "text": 0}[fn]
 			if ok && arg < len(call.Args) {
 				if s, ok := constString(call.Args[arg]); ok {

@@ -32,8 +32,8 @@ func TestInstagramField(t *testing.T) {
 	}
 }
 
-// Компания без почты и представителя попадает в очередь «Передать заявки»,
-// а по ссылке из приглашения её сотрудник сразу становится представителем.
+// A company without an email and a representative gets into the relay queue,
+// and its employee becomes the representative at once through the invite link.
 func TestOutreachInvite(t *testing.T) {
 	s, st := testServer(t)
 	ctx := t.Context()
@@ -45,7 +45,7 @@ func TestOutreachInvite(t *testing.T) {
 	}
 	admin := sessionCookie(call(s, "POST", "/api/auth/login", `{"email":"`+adminEmail+`","password":"password1"}`, nil))
 
-	// Только Instagram: этого контакта достаточно.
+	// Instagram only: this contact is enough.
 	body := fmt.Sprintf(`{"name":"Инста %d","tagline":"Делаем чат-ботов для бизнеса","description":"Описание компании для теста приглашений, не короче тридцати символов.",
 		"city":"Алматы","instagram":"https://www.instagram.com/insta_%d/","categories":["chatbots"]}`, n, n)
 	w := call(s, "POST", "/api/companies", body, admin)
@@ -86,7 +86,7 @@ func TestOutreachInvite(t *testing.T) {
 		t.Fatal("код приглашения меняется при каждом просмотре")
 	}
 
-	// Написали компании — она уходит из очереди до следующей заявки.
+	// The company has been messaged, so it leaves the queue until the next request.
 	if w := call(s, "POST", fmt.Sprintf("/api/admin/companies/%d/relayed", c.ID), `{}`, admin); w.Code != 200 {
 		t.Fatalf("отметка: %d %s", w.Code, w.Body)
 	}
@@ -128,13 +128,13 @@ func TestOutreachInvite(t *testing.T) {
 	if queue() != nil {
 		t.Fatal("подтверждённая компания осталась в очереди")
 	}
-	// Представитель видит заявки, оставленные до подтверждения.
+	// The representative sees requests sent before the confirmation.
 	var cab struct{ Inbox []store.Request }
 	json.Unmarshal(call(s, "GET", "/api/my", "", owner).Body.Bytes(), &cab)
 	if len(cab.Inbox) != 3 {
 		t.Fatalf("входящие представителя: %d", len(cab.Inbox))
 	}
-	// Код одноразовый.
+	// The code is single-use.
 	if w := claim(stranger, token); w.Code == 200 {
 		t.Fatal("код сработал повторно")
 	}

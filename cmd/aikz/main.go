@@ -1,4 +1,4 @@
-// aikz — каталог ИИ-компаний Казахстана: карточки, заявки и отзывы.
+// aikz is a directory of AI companies in Kazakhstan: profiles, requests and reviews.
 package main
 
 import (
@@ -76,8 +76,8 @@ func run() error {
 		}
 	}
 
-	// Автоперевод карточек. Доступ к Claude API — по ключу или через federation (токен пода,
-	// без ключа); переменные ANTHROPIC_* читает сам SDK.
+	// Machine translation of profiles. Access to the Claude API is by key or through federation (pod token,
+	// no key); the SDK reads the ANTHROPIC_* variables itself.
 	if os.Getenv("ANTHROPIC_API_KEY") != "" || os.Getenv("ANTHROPIC_FEDERATION_RULE_ID") != "" {
 		go translate.NewWorker(st, translate.NewClaude(os.Getenv("AIKZ_MODEL"))).Run(ctx, 30*time.Second)
 	} else {

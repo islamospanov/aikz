@@ -1,4 +1,4 @@
--- Вступление на странице услуги (/services/<slug>): какие задачи она решает.
+-- Intro on the service page (/services/<slug>): which problems the service solves.
 ALTER TABLE categories ADD COLUMN intro text NOT NULL DEFAULT '';
 UPDATE categories SET intro = v.intro FROM (VALUES
     ('chatbots', 'Ассистенты для сайта, WhatsApp, Telegram и колл-центра: отвечают клиентам, принимают заказы и передают сложные вопросы оператору. При выборе исполнителя проверьте, как бот отвечает на казахском и на смешанной речи.'),

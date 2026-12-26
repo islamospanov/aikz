@@ -1,4 +1,4 @@
-// Package mail отправляет письма через SMTP. Без настроек только пишет в лог.
+// Package mail sends email over SMTP. Without settings it only writes to the log.
 package mail
 
 import (
@@ -12,7 +12,7 @@ import (
 )
 
 type Mailer struct {
-	Addr     string // host:port, пусто — почта выключена
+	Addr     string // host:port, empty means email is off
 	User     string
 	Password string
 	From     string
@@ -20,7 +20,7 @@ type Mailer struct {
 
 func (m *Mailer) Enabled() bool { return m != nil && m.Addr != "" && m.From != "" }
 
-// Send отправляет письмо простым текстом. replyTo может быть пустым.
+// Send sends a plain text email. replyTo may be empty.
 func (m *Mailer) Send(to, replyTo, subject, body string) error {
 	if !m.Enabled() {
 		slog.Info("почта выключена, письмо не отправлено", "to", to, "subject", subject)

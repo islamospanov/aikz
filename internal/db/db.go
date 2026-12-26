@@ -1,4 +1,4 @@
-// Package db подключается к Postgres и применяет миграции из migrations/.
+// Package db connects to Postgres and applies migrations from migrations/.
 package db
 
 import (
@@ -17,7 +17,7 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Ключ advisory lock: две реплики, стартующие одновременно, не применят миграции дважды.
+// Advisory lock key: two replicas starting at once won't apply migrations twice.
 const migrateLockKey = 7_215_202_611
 
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
@@ -32,8 +32,8 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate применяет новые миграции в одной транзакции. Файл называется
-// NNNN_описание.sql, номер — версия.
+// Migrate applies new migrations in a single transaction. Files are named
+// NNNN_description.sql, where the number is the version.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	files, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {

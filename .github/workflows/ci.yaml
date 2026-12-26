@@ -1,5 +1,5 @@
-# Тесты на каждый push и PR. Push в main ещё и собирает образ
-# ghcr.io/islamospanov/aikz:main-<sha>-<unix time>; Flux в homelab берёт самый новый тег.
+# Tests run on every push and PR. A push to main also builds the image
+# ghcr.io/islamospanov/aikz:main-<sha>-<unix time>; Flux in the homelab picks the newest tag.
 name: ci
 
 on:

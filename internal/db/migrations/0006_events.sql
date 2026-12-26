@@ -1,5 +1,5 @@
--- Статистика сайта: просмотры страниц и поиск по каталогу. Посещения
--- администраторов и ботов сюда не пишутся. Посетитель — пара (ip, user_agent).
+-- Site statistics: page views and catalog searches. Visits by administrators
+-- and bots are not recorded. A visitor is an (ip, user_agent) pair.
 CREATE TABLE events (
     id           bigserial PRIMARY KEY,
     kind         text NOT NULL CHECK (kind IN ('view', 'search')),
@@ -7,16 +7,16 @@ CREATE TABLE events (
     ip           text NOT NULL,
     user_agent   text NOT NULL DEFAULT '',
     user_id      bigint REFERENCES users ON DELETE SET NULL,
-    -- view: адрес без параметров; источник и метки есть только у первого просмотра захода
+    -- view: path without parameters; only the first view of a visit has a source and utm tags
     path         text NOT NULL DEFAULT '',
-    referrer     text NOT NULL DEFAULT '', -- домен
+    referrer     text NOT NULL DEFAULT '', -- domain
     utm_source   text NOT NULL DEFAULT '',
     utm_medium   text NOT NULL DEFAULT '',
     utm_campaign text NOT NULL DEFAULT '',
-    entry        boolean NOT NULL DEFAULT false, -- первый просмотр захода
+    entry        boolean NOT NULL DEFAULT false, -- first view of a visit
     -- search
     query        text NOT NULL DEFAULT '',
-    category     text NOT NULL DEFAULT '', -- slug услуги
+    category     text NOT NULL DEFAULT '', -- service slug
     city         text NOT NULL DEFAULT '',
     results      int NOT NULL DEFAULT 0
 );

@@ -10,8 +10,8 @@ import (
 	"aikz/internal/store"
 )
 
-// Карточка администратора публикуется сразу и без представителя: на сайте
-// она помечена «Не подтверждена компанией».
+// An administrator's profile is published at once and without a representative:
+// the site marks it as not confirmed by the company.
 func TestAdminCreatePublished(t *testing.T) {
 	s, st := testServer(t)
 	n := time.Now().UnixNano()

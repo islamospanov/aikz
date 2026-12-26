@@ -1,7 +1,7 @@
-// Package seed заводит демо-компании для локальной разработки.
+// Package seed creates demo companies for local development.
 //
-// Компании вымышленные и помечены как демо: настоящие карточки добавляет
-// администратор через сайт, чтобы в каталоге не было непроверенных сведений.
+// The companies are fictional and marked as demo: real profiles are added
+// by the administrator through the site, so the catalog has no unverified information.
 package seed
 
 import (
@@ -30,7 +30,7 @@ var demo = []store.Company{
 		City:        "Шымкент", Website: "https://example.com", Phone: "+7 700 000 00 02", Categories: []string{"analytics", "automation"}},
 }
 
-// Demo добавляет демо-компании, если каталог пуст.
+// Demo adds demo companies if the catalog is empty.
 func Demo(ctx context.Context, st *store.Store) error {
 	existing, err := st.Companies(ctx, store.CompanyFilter{})
 	if err != nil || len(existing) > 0 {

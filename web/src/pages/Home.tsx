@@ -7,9 +7,9 @@ import { useTrackSearch } from "../track";
 import { CompanyCard, Failure, Loading, NotFound } from "../ui";
 
 /**
- * Каталог: главная, страница услуги (/services/:service) и города (/cities/:citySlug).
- * Фильтры живут в адресе: ссылкой на подборку можно поделиться. Город при выбранной
- * услуге и текст поиска — в параметрах. Заголовки и тексты повторяет internal/server/pages.go.
+ * Catalog: the home page, a service page (/services/:service) and a city page (/cities/:citySlug).
+ * Filters live in the URL, so a selection can be shared as a link. The city with a chosen service
+ * and the search text are in the parameters. Titles and texts repeat internal/server/pages.go.
  */
 export function Home() {
   const { service: category = "", citySlug } = useParams();

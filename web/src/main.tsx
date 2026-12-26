@@ -19,8 +19,8 @@ import { NotFound } from "./ui";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
-// Сервер вкладывает в публичные страницы данные первых запросов (internal/server/pages.go):
-// каталог рисуется сразу, без «Загружаем…».
+// The server embeds the data of the first requests in public pages (internal/server/pages.go):
+// the catalog renders at once, without a loading state.
 for (const { key, data } of JSON.parse(document.getElementById("boot")?.textContent || "[]") as {
   key: unknown[];
   data: unknown;
@@ -82,7 +82,7 @@ function Header() {
   );
 }
 
-/** Обычные ссылки, а не Link: язык меняется вместе с адресом и перезагрузкой страницы. */
+/** Plain links instead of Link: the language changes with the URL and a page reload. */
 function Languages() {
   const { pathname, search } = useLocation();
   return (
@@ -106,7 +106,7 @@ function Languages() {
 
 function ScrollTop() {
   const { pathname } = useLocation();
-  // В фигурных скобках: scrollTo в новых браузерах возвращает Promise, а эффект не должен его возвращать.
+  // In braces: scrollTo returns a Promise in newer browsers, and an effect must not return it.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);

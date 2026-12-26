@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "./api";
 
-// Статистика не должна мешать сайту: ошибки отправки не показываем.
+// Statistics must not get in the way of the site: sending errors are not shown.
 const send = (event: Record<string, unknown>) => void api("POST", "/events", event).catch(() => {});
 
 let lastView = "";
@@ -13,18 +13,18 @@ export type Channel = "website" | "email" | "phone" | "telegram" | "instagram";
 
 export const trackContact = (company: number, channel: Channel) => send({ kind: "contact", company, channel });
 
-/** Человек начал заполнять заявку; для одной компании — один раз за заход. */
+/** The person started filling in a request; once per visit for each company. */
 export function trackForm(company: number) {
   if (formsStarted.has(company)) return;
   formsStarted.add(company);
   send({ kind: "form", company });
 }
 
-/** Считает просмотры страниц. Источник и метки utm_* берём только у первой страницы захода. */
+/** Counts page views. The source and utm_* tags are taken only from the first page of a visit. */
 export function TrackViews() {
   const { pathname } = useLocation();
   useEffect(() => {
-    if (pathname === lastView) return; // StrictMode запускает эффект дважды
+    if (pathname === lastView) return; // StrictMode runs effects twice
     const entry = lastView === "";
     lastView = pathname;
     const params = new URLSearchParams(window.location.search);
@@ -43,13 +43,13 @@ export function TrackViews() {
   return null;
 }
 
-/** Записывает поиск, когда человек перестал печатать: недописанные слова в статистике не нужны. */
+/** Records a search once the person stops typing: unfinished words are useless in statistics. */
 export function useTrackSearch(query: string, category: string, city: string) {
   useEffect(() => {
     if (!query && !category && !city) return;
     const timer = setTimeout(() => {
       const key = JSON.stringify([query, category, city]);
-      if (key === lastSearch) return; // вернулись к той же выдаче
+      if (key === lastSearch) return; // back to the same results
       lastSearch = key;
       send({ kind: "search", query, category, city });
     }, 1200);

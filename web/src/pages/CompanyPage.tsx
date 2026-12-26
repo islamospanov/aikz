@@ -15,8 +15,8 @@ interface Detail {
 }
 
 /**
- * Код приглашения из ссылки, которую администратор отправил компании (?invite=…).
- * Запоминаем его в браузере: человек может уйти регистрироваться и подтверждать почту.
+ * Invite code from the link the administrator sent to the company (?invite=…).
+ * It is kept in the browser: the person may leave to register and verify their email.
  */
 function useInvite(slug: string | undefined) {
   const [params] = useSearchParams();
@@ -27,7 +27,7 @@ function useInvite(slug: string | undefined) {
     try {
       localStorage.setItem(key, fromLink);
     } catch {
-      /* без хранилища код живёт, пока открыта ссылка */
+      /* without storage the code lives while the link is open */
     }
   }, [key, fromLink]);
   if (fromLink) return fromLink;
@@ -42,14 +42,14 @@ function forgetInvite(slug: string) {
   try {
     localStorage.removeItem(`aikz-invite:${slug}`);
   } catch {
-    /* нечего забывать */
+    /* nothing to forget */
   }
 }
 
 export function CompanyPage() {
   const { slug } = useParams();
   const storedInvite = useInvite(slug);
-  // done — карточку только что подтвердили по приглашению; dropped — ссылка не подошла.
+  // done: the profile has just been confirmed by invite; dropped: the link didn't work.
   const [invitePhase, setInvitePhase] = useState<"active" | "done" | "dropped">("active");
   const invite = invitePhase === "dropped" ? "" : storedInvite;
   const [original, setOriginal] = useState(false);
@@ -65,7 +65,7 @@ export function CompanyPage() {
   const text = (!original && c.translation) || c;
   const textLang = text === c ? c.textLang : undefined;
   const mine = reviews.find((r) => r.mine);
-  // Средняя кнопка мыши открывает ссылку в новой вкладке, но приходит как auxclick.
+  // The middle mouse button opens a link in a new tab but arrives as auxclick.
   const track = (channel: Channel) => ({
     onClick: () => trackContact(c.id, channel),
     onAuxClick: (e: MouseEvent) => {
@@ -247,7 +247,7 @@ function InviteDone({ company }: { company: Company }) {
   );
 }
 
-/** Компания пришла по ссылке-приглашению: подтверждает карточку без проверки модератором. */
+/** The company came through an invite link: it confirms the profile without a moderator's check. */
 function InviteBox({
   company,
   me,
@@ -286,7 +286,7 @@ function InviteBox({
             e.preventDefault();
             await act.run(async () => {
               await api("POST", `/companies/${company.id}/claim`, { comment, invite });
-              // До обновления карточки: с представителем блок приглашения уже не покажется.
+              // Before the profile refreshes: once there is a representative, the invite block is no longer shown.
               forgetInvite(company.slug);
               onClaimed();
             });
@@ -465,7 +465,7 @@ function RequestForm({ company, me }: { company: Company; me: User | null }) {
       <Field label={t("Что нужно сделать")} hint={t("Опишите задачу своими словами — пары предложений достаточно")}>
         <textarea rows={5} required minLength={20} maxLength={3000} {...bind("message")} />
       </Field>
-      {/* Ловушка для ботов: людям поле не видно. */}
+      {/* Honeypot for bots: people don't see this field. */}
       <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden {...bind("website")} />
       {act.error && (
         <p className="error" role="alert">

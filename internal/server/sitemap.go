@@ -18,8 +18,8 @@ type sitemapURL struct {
 	LastMod string `xml:"lastmod,omitempty"`
 }
 
-// sitemap отдаёт карту сайта для поисковиков: каталог, услуги и города, в которых есть
-// компании, и опубликованные компании — на каждом языке.
+// sitemap serves the sitemap for search engines: the catalog, services and cities that have
+// companies, and published companies, in every language.
 func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 	cat, companies, err := s.listed(r)
 	if err != nil {
@@ -58,15 +58,15 @@ func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
-// robots отдаёт правила для поисковых роботов. Остальной /api/ закрывать нельзя:
-// страницы рисует браузер, и без данных робот увидит их пустыми.
+// robots serves the rules for crawlers. The rest of /api/ must stay open:
+// the browser renders the pages, and without data a crawler would see them empty.
 func (s *Server) robots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write([]byte("User-agent: *\nDisallow: /api/admin/\nDisallow: /admin\nDisallow: /cabinet\n\nSitemap: " + s.BaseURL + "/sitemap.xml\n"))
 }
 
-// listed — опубликованные компании и каталог, в котором остались только услуги с компаниями.
+// listed returns published companies and the catalog with only the services that have companies.
 func (s *Server) listed(r *http.Request) (*catalogData, []store.Company, error) {
 	cat, err := s.catalogData(r.Context(), i18n.RU)
 	if err != nil {
@@ -79,8 +79,8 @@ func (s *Server) listed(r *http.Request) (*catalogData, []store.Company, error) 
 	return cat, companies, err
 }
 
-// llms отдаёт краткое содержание каталога в Markdown (llmstxt.org). Читают ли его
-// ИИ-ассистенты, не гарантировано: основной источник для них — сами страницы.
+// llms serves a Markdown summary of the catalog (llmstxt.org). There is no guarantee
+// AI assistants read it: their main source is the pages themselves.
 func (s *Server) llms(w http.ResponseWriter, r *http.Request) {
 	cat, companies, err := s.listed(r)
 	if err != nil {

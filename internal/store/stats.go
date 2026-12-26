@@ -10,12 +10,12 @@ import (
 const (
 	EventView    = "view"
 	EventSearch  = "search"
-	EventContact = "contact" // нажали на контакт в карточке
-	EventForm    = "form"    // начали заполнять заявку
-	EventRequest = "request" // отправили заявку
+	EventContact = "contact" // clicked a contact on the profile
+	EventForm    = "form"    // started filling in a request
+	EventRequest = "request" // sent a request
 )
 
-// Event — просмотр страницы, поиск по каталогу или действие в карточке компании.
+// Event is a page view, a catalog search or an action on a company profile.
 type Event struct {
 	Kind                              string
 	IP, UserAgent                     string
@@ -26,7 +26,7 @@ type Event struct {
 	Query, Category, City             string
 	Results                           int
 	CompanyID                         *int64
-	Channel                           string // у contact: website, email, phone, telegram, instagram
+	Channel                           string // for contact: website, email, phone, telegram, instagram
 }
 
 func (s *Store) AddEvent(ctx context.Context, e Event) error {
@@ -38,7 +38,7 @@ func (s *Store) AddEvent(ctx context.Context, e Event) error {
 	return err
 }
 
-// Stats — сводка за последние дни, включая сегодняшний.
+// Stats is a summary of the last days, including today.
 type Stats struct {
 	Views         int           `json:"views"`
 	Visitors      int           `json:"visitors"`
@@ -53,16 +53,16 @@ type Stats struct {
 	Companies     []StatsCard   `json:"companies"`
 }
 
-// StatsFunnel — сколько посетителей дошло до каждого шага. Все шаги — из тех, кто открыл карточку.
+// StatsFunnel is how many visitors reached each step. All steps count only those who opened a profile.
 type StatsFunnel struct {
-	Cards    int `json:"cards"`    // открыли хотя бы одну карточку
-	Leads    int `json:"leads"`    // нажали на контакт или отправили заявку
-	Contacts int `json:"contacts"` // нажали на контакт
-	Forms    int `json:"forms"`    // начали заявку
-	Requests int `json:"requests"` // отправили заявку
+	Cards    int `json:"cards"`    // opened at least one profile
+	Leads    int `json:"leads"`    // clicked a contact or sent a request
+	Contacts int `json:"contacts"` // clicked a contact
+	Forms    int `json:"forms"`    // started a request
+	Requests int `json:"requests"` // sent a request
 }
 
-// StatsCard — то же по одной компании; числа — посетители.
+// StatsCard is the same for one company; the numbers are visitors.
 type StatsCard struct {
 	Slug      string `json:"slug"`
 	Name      string `json:"name"`
@@ -78,12 +78,12 @@ type StatsCard struct {
 }
 
 type StatsDay struct {
-	Day      string `json:"day"` // ГГГГ-ММ-ДД
+	Day      string `json:"day"` // YYYY-MM-DD
 	Views    int    `json:"views"`
 	Visitors int    `json:"visitors"`
 }
 
-// StatsSearch — одинаковые запросы, сложенные вместе (без учёта регистра).
+// StatsSearch is identical queries grouped together (case-insensitive).
 type StatsSearch struct {
 	Query    string    `json:"query"`
 	Category string    `json:"category"`
@@ -91,11 +91,11 @@ type StatsSearch struct {
 	Count    int       `json:"count"`
 	Visitors int       `json:"visitors"`
 	LastAt   time.Time `json:"lastAt"`
-	Emails   []string  `json:"emails"` // кто из вошедших искал
+	Emails   []string  `json:"emails"` // signed-in users who searched
 }
 
 type StatsSource struct {
-	Source   string `json:"source"` // метка utm_source, домен или пусто — прямой заход
+	Source   string `json:"source"` // utm_source tag, domain, or empty for a direct visit
 	Medium   string `json:"medium"`
 	Campaign string `json:"campaign"`
 	Visitors int    `json:"visitors"`
@@ -107,11 +107,11 @@ type StatsPage struct {
 	Visitors int    `json:"visitors"`
 }
 
-// statsSince — начало периода из $1 дней: полночь по времени Казахстана.
+// statsSince is the start of a period of $1 days: midnight Kazakhstan time.
 const statsSince = `(date_trunc('day', now() AT TIME ZONE 'Asia/Almaty') - ($1::int - 1) * interval '1 day') AT TIME ZONE 'Asia/Almaty'`
 
-// cardVisitors — что каждый посетитель делал в карточке каждой компании. У просмотра
-// компания определяется по адресу страницы. Представителя в его карточке не считаем.
+// cardVisitors is what each visitor did on each company's profile. For a view
+// the company is found by the page path. Representatives are not counted on their own profile.
 const cardVisitors = `WITH v AS (
 		SELECT c.id, c.slug, c.name, e.ip, e.user_agent,
 			bool_or(e.kind = 'contact') AS contact,
@@ -134,7 +134,7 @@ func (s *Store) Stats(ctx context.Context, days int) (*Stats, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Дни без посещений тоже нужны, иначе график сожмёт пустые места.
+	// Days without visits are needed too, otherwise the chart would collapse the gaps.
 	if out.Days, err = statsRows[StatsDay](ctx, s, `SELECT to_char(d, 'YYYY-MM-DD'),
 			count(e.id) FILTER (WHERE e.kind = 'view'), count(DISTINCT (e.ip, e.user_agent)) FILTER (WHERE e.id IS NOT NULL)
 		FROM generate_series(date_trunc('day', now() AT TIME ZONE 'Asia/Almaty') - ($1::int - 1) * interval '1 day',
@@ -181,7 +181,7 @@ func (s *Store) Stats(ctx context.Context, days int) (*Stats, error) {
 	return out, err
 }
 
-// statsRows читает строки отчёта; вместо nil — пустой список, чтобы в JSON был [].
+// statsRows reads report rows; returns an empty list instead of nil so that JSON has [].
 func statsRows[T any](ctx context.Context, s *Store, sql string, days int) ([]T, error) {
 	rows, err := s.db.Query(ctx, sql, days)
 	if err != nil {

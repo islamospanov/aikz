@@ -253,7 +253,7 @@ const fieldLabels: [keyof CompanyFields, string][] = [
   ["instagram", "Instagram"],
 ];
 
-/** Только изменённые поля: было → стало. */
+/** Changed fields only: before → after. */
 function DraftDiff({ before, after, categories }: { before: CompanyFields; after: CompanyFields; categories?: Category[] }) {
   const show = (key: keyof CompanyFields, f: CompanyFields) => {
     if (key === "categories") {
@@ -281,7 +281,7 @@ function DraftDiff({ before, after, categories }: { before: CompanyFields; after
   );
 }
 
-/** Текст для Direct: повод подтвердить карточку, без данных клиентов. */
+/** Text for a direct message: a reason to confirm the profile, without client data. */
 function outreachText(o: Outreach) {
   const origin = window.location.origin;
   const link = `${origin}/companies/${o.companySlug}?invite=${encodeURIComponent(o.inviteToken)}`;
@@ -293,7 +293,7 @@ function outreachText(o: Outreach) {
   ].join("\n\n");
 }
 
-/** Компания в очереди на ручное сообщение: готовый текст, ссылка на чат и отметка «написал». */
+/** A company in the manual message queue: ready text, a chat link and a "messaged" mark. */
 function OutreachCard({ item: o, busy, onSent }: { item: Outreach; busy: boolean; onSent: () => void }) {
   const [copied, setCopied] = useState(false);
   const message = outreachText(o);
@@ -354,7 +354,7 @@ function OutreachCard({ item: o, busy, onSent }: { item: Outreach; busy: boolean
   );
 }
 
-/** Решение по карточке в очереди: публикация сразу, отказ — с причиной для представителя. */
+/** Decision on a queued profile: publish at once, or reject with a reason for the representative. */
 function Decision({ busy, onDecide }: { busy: boolean; onDecide: (status: Company["status"], note?: string) => void }) {
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
@@ -393,7 +393,7 @@ function Decision({ busy, onDecide }: { busy: boolean; onDecide: (status: Compan
   );
 }
 
-/** Удаление в два нажатия вместо диалога подтверждения. */
+/** Two-click delete instead of a confirmation dialog. */
 function DeleteButton({ company, busy, onDelete }: { company: Company; busy: boolean; onDelete: () => void }) {
   const [armed, setArmed] = useState(false);
   return armed ? (

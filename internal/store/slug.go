@@ -9,10 +9,10 @@ var translit = map[rune]string{
 	'ә': "a", 'ғ': "g", 'қ': "q", 'ң': "n", 'ө': "o", 'ұ': "u", 'ү': "u", 'һ': "h", 'і': "i",
 }
 
-// Slugify делает из названия часть адреса: латиница, цифры и дефисы.
+// Slugify turns a name into a URL part: Latin letters, digits and hyphens.
 func Slugify(name string) string {
 	var b strings.Builder
-	dash := true // не начинать с дефиса
+	dash := true // don't start with a hyphen
 	for _, r := range strings.ToLower(name) {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':

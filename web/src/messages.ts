@@ -1,11 +1,11 @@
 /**
- * Переводы интерфейса: русский текст → [казахский, английский, тайский, китайский]. Русский текст — он же ключ.
- * Тексты публичных страниц повторяют internal/i18n/messages.go: меняя одно, поменяйте другое.
- * {имя} — подстановка, <a>…</a> — место ссылки: в переводах они должны быть те же.
- * Админка (Admin.tsx, Stats.tsx) только на русском.
+ * Interface translations: Russian text → [Kazakh, English, Thai, Chinese]. The Russian text is also the key.
+ * Public page texts repeat internal/i18n/messages.go: when you change one, change the other.
+ * {name} is a placeholder, <a>…</a> marks a link: translations must have the same ones.
+ * The admin pages (Admin.tsx, Stats.tsx) are in Russian only.
  */
 export const messages = {
-  // ---------- шапка, подвал, общее ----------
+  // ---------- header, footer, common ----------
   "ИИ-компании Казахстана": [
     "Қазақстанның ЖИ компаниялары",
     "AI companies of Kazakhstan",
@@ -151,7 +151,7 @@ export const messages = {
     "出了点问题，请稍后再试",
   ],
 
-  // ---------- вход ----------
+  // ---------- sign-in ----------
   Регистрация: [
     "Тіркелу",
     "Sign up",
@@ -333,7 +333,7 @@ export const messages = {
     "保存并登录",
   ],
 
-  // ---------- кабинет ----------
+  // ---------- dashboard ----------
   "Мои компании": [
     "Менің компанияларым",
     "My companies",
@@ -395,7 +395,7 @@ export const messages = {
     "您还没有联系过任何公司。<a>浏览目录</a>",
   ],
 
-  // ---------- форма компании ----------
+  // ---------- company form ----------
   "Это не ваша компания": [
     "Бұл сіздің компанияңыз емес",
     "This is not your company",
@@ -547,7 +547,7 @@ export const messages = {
     "提交审核",
   ],
 
-  // ---------- страница компании ----------
+  // ---------- company page ----------
   "{name} — услуги ИИ, отзывы и контакты": [
     "{name} — ЖИ қызметтері, пікірлер және байланыс",
     "{name} — AI services, reviews and contacts",
@@ -876,7 +876,7 @@ export const messages = {
     "您的职位以及核实方式：工作邮箱、网站上的电话",
   ],
 
-  // ---------- каталог ----------
+  // ---------- catalog ----------
   "{name}: компании Казахстана": [
     "{name}: Қазақстан компаниялары",
     "{name}: companies in Kazakhstan",
